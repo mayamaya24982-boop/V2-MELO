@@ -1,0 +1,37 @@
+# dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# build output
+dist/
+.next/
+out/
+*.tsbuildinfo
+apps/dashboard/.next/
+apps/dashboard/next-env.d.ts
+
+# env & secrets
+.env
+.env.*
+!.env.example
+*.pem
+
+# test / coverage
+coverage/
+.vitest/
+playwright-report/
+
+# runtime data
+data/
+uploads/
+tmp/
+*.log
+logs/
+
+# editor / os
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp

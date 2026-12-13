@@ -1,0 +1,21 @@
+<svg width="360" height="360" viewBox="0 0 360 360" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="hp" x1="60" y1="40" x2="300" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E9D5FF"/>
+      <stop offset="0.5" stop-color="#A78BFA"/>
+      <stop offset="1" stop-color="#6D28D9"/>
+    </linearGradient>
+    <radialGradient id="hpGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8B5CF6" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="180" cy="180" r="170" fill="url(#hpGlow)"/>
+  <circle cx="180" cy="180" r="140" stroke="#A78BFA" stroke-opacity="0.18" stroke-width="1.5"/>
+  <circle cx="180" cy="180" r="112" stroke="#A78BFA" stroke-opacity="0.1" stroke-width="1.5"/>
+  <path d="M108 200v-22a72 72 0 1 1 144 0v22" stroke="url(#hp)" stroke-width="16" stroke-linecap="round"/>
+  <rect x="82" y="188" width="44" height="82" rx="20" fill="url(#hp)"/>
+  <rect x="234" y="188" width="44" height="82" rx="20" fill="url(#hp)"/>
+  <rect x="92" y="200" width="24" height="58" rx="12" fill="#0B0A14" fill-opacity="0.55"/>
+  <rect x="244" y="200" width="24" height="58" rx="12" fill="#0B0A14" fill-opacity="0.55"/>
+</svg>

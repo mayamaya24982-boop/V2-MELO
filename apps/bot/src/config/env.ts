@@ -1,0 +1,135 @@
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+
+/**
+ * Environment configuration, validated once at boot.
+ * Fails fast with a readable report instead of crashing deep in a handler.
+ */
+
+const boolish = z
+  .string()
+  .optional()
+  .transform((v) => v === 'true' || v === '1' || v === 'yes');
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PUBLIC_URL: z.string().url().default('http://localhost:3000'),
+
+  DISCORD_TOKEN: z.string().min(10, 'DISCORD_TOKEN is required'),
+  DISCORD_CLIENT_ID: z.string().min(5, 'DISCORD_CLIENT_ID is required'),
+  DISCORD_CLIENT_SECRET: z.string().optional().default(''),
+  DISCORD_DEV_GUILD_ID: z.string().optional().default(''),
+  DISCORD_OWNER_IDS: z.string().optional().default(''),
+
+  DATABASE_URL: z.string().min(5, 'DATABASE_URL is required'),
+  DATABASE_SSL: boolish,
+
+  LAVALINK_HOST: z.string().default('localhost'),
+  LAVALINK_PORT: z.coerce.number().int().positive().default(2333),
+  LAVALINK_PASSWORD: z.string().default('youshallnotpass'),
+  LAVALINK_SECURE: boolish,
+  LAVALINK_NODE_ID: z.string().default('melo-main'),
+  LAVALINK_EXTRA_NODES: z.string().optional().default(''),
+
+  SESSION_SECRET: z.string().min(24).default('dev-only-change-me-please-32-characters-minimum'),
+  ENCRYPTION_KEY: z.string().min(16).default('dev-only-change-me-32-bytes-minimum'),
+
+  BOT_BRIDGE_SECRET: z.string().min(8).default('dev-bridge-secret-change-me'),
+  BOT_INTERNAL_URL: z.string().default('http://127.0.0.1:8787'),
+  BOT_HTTP_PORT: z.coerce.number().int().positive().default(8787),
+  MELO_SINGLE_PROCESS: boolish,
+
+  DEFAULT_SEARCH_SOURCE: z.string().default('ytmsearch'),
+  SPOTIFY_CLIENT_ID: z.string().optional().default(''),
+  SPOTIFY_CLIENT_SECRET: z.string().optional().default(''),
+
+  LYRICS_PROVIDER_URL: z.string().default('https://lrclib.net'),
+  LYRICS_SEARCH_TIMEOUT_MS: z.coerce.number().int().positive().default(6000),
+
+  MAX_QUEUE_SIZE: z.coerce.number().int().positive().default(500),
+  MAX_PLAYLIST_TRACKS: z.coerce.number().int().positive().default(1000),
+  MAX_PLAYLISTS_PER_USER: z.coerce.number().int().positive().default(100),
+  MAX_UPLOAD_MB: z.coerce.number().positive().default(25),
+  DEFAULT_VOLUME: z.coerce.number().int().min(0).max(200).default(80),
+  MAX_VOLUME: z.coerce.number().int().min(1).max(1000).default(200),
+
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  METRICS_ENABLED: boolish
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/** Minimal .env loader (no dependency, does not override real env vars). */
+export function loadDotEnv(root = process.cwd()): void {
+  const candidates = [resolve(root, '.env'), resolve(root, '../../.env')];
+  for (const path of candidates) {
+    if (!existsSync(path)) continue;
+    const content = readFileSync(path, 'utf8');
+    for (const rawLine of content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq === -1) continue;
+      const key = line.slice(0, eq).trim();
+      let value = line.slice(eq + 1).trim();
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1);
+      }
+      if (!(key in process.env)) process.env[key] = value;
+    }
+    return;
+  }
+}
+
+export interface Config {
+  env: Env;
+  isProduction: boolean;
+  ownerIds: string[];
+  lavalinkNodes: Array<{ id: string; host: string; port: number; authorization: string; secure: boolean }>;
+  maxUploadBytes: number;
+}
+
+function parseExtraNodes(raw: string): Array<{ id: string; host: string; port: number; authorization: string; secure: boolean }> {
+  if (!raw.trim()) return [];
+  return raw
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry, index) => {
+      const [host, port, password] = entry.split(':');
+      return {
+        id: `extra-${index + 1}`,
+        host: host ?? 'localhost',
+        port: Number(port ?? 2333),
+        authorization: password ?? '',
+        secure: false
+      };
+    })
+    .filter((n) => n.host && n.authorization);
+}
+
+export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  • ${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`Invalid MELO environment configuration:\n${issues}\n\nCopy .env.example to .env and fill in the required values.`);
+  }
+  const env = parsed.data;
+  return {
+    env,
+    isProduction: env.NODE_ENV === 'production',
+    ownerIds: env.DISCORD_OWNER_IDS.split(',').map((s) => s.trim()).filter(Boolean),
+    maxUploadBytes: Math.round(env.MAX_UPLOAD_MB * 1024 * 1024),
+    lavalinkNodes: [
+      {
+        id: env.LAVALINK_NODE_ID,
+        host: env.LAVALINK_HOST,
+        port: env.LAVALINK_PORT,
+        authorization: env.LAVALINK_PASSWORD,
+        secure: env.LAVALINK_SECURE
+      },
+      ...parseExtraNodes(env.LAVALINK_EXTRA_NODES)
+    ]
+  };
+}

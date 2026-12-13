@@ -1,0 +1,32 @@
+{
+  "name": "@melo/bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MELO Discord music bot worker",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc -b",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "register:commands": "tsx src/scripts/register-commands.ts",
+    "db:migrate": "tsx src/scripts/migrate.ts",
+    "db:status": "tsx src/scripts/migrate.ts --status",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@melo/db": "*",
+    "@melo/shared": "*",
+    "discord.js": "^14.28.1",
+    "lavalink-client": "^2.11.2",
+    "pino": "^10.4.0",
+    "ws": "^8.23.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
