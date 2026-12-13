@@ -36,6 +36,8 @@ database (`DATABASE_URL`); PGlite works for tests and local development.
 * [`docs/DESIGN.md`](docs/DESIGN.md) — how the MELO visual language is built
   inside Discord (Components V2 cards, artwork, typography, motion, and the
   honesty rules for effects, latency and premium).
-* [`docs/DEPLOY-PTERODACTYL.md`](docs/DEPLOY-PTERODACTYL.md) — hosting on
-  Pterodactyl: importable eggs in `deploy/pterodactyl/`, Lavalink config,
-  per-server networking, and the crash-loop gotchas.
+* [`docs/HOST-BOT-STEP-BY-STEP.md`](docs/HOST-BOT-STEP-BY-STEP.md) — **start
+  here to get the bot online**: Discord app, database, importing the egg,
+  install, start, then music.
+* [`docs/DEPLOY-PTERODACTYL.md`](docs/DEPLOY-PTERODACTYL.md) — the reference:
+  every egg variable, per-server networking, updating, and troubleshooting.

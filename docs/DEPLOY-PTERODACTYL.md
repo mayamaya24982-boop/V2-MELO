@@ -16,6 +16,11 @@ they cannot talk over `localhost` — that single fact drives most of this guide
 
 ---
 
+> **New to this?** Read
+> [`HOST-BOT-STEP-BY-STEP.md`](./HOST-BOT-STEP-BY-STEP.md) instead — it walks
+> through the Discord app, the database and the first successful start in order.
+> This document is the reference for all the details.
+
 ## 0. Before you start
 
 You need, from the [Discord Developer Portal](https://discord.com/developers/applications):

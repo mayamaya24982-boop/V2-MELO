@@ -176,6 +176,19 @@ for (const file of files) {
     try { JSON.parse(raw || '{}'); pass(id, `config.${key} is valid JSON`); }
     catch { fail(id, `config.${key} is not valid JSON: ${raw.slice(0, 40)}`); }
   }
+  // config.startup.done is the string Pterodactyl waits for before it marks the
+  // server "running". If it never appears the server sits on "starting" forever.
+  try {
+    const startup = JSON.parse(egg.config?.startup ?? '{}');
+    if (!startup.done || typeof startup.done !== 'string') {
+      fail(id, 'config.startup has no "done" marker — the panel never marks the server started');
+    } else {
+      pass(id, `startup done marker: "${startup.done}"`);
+    }
+  } catch {
+    fail(id, 'config.startup is not valid JSON');
+  }
+
   if (typeof egg.config?.stop !== 'string' || !egg.config.stop) {
     fail(id, 'config.stop is missing — the panel cannot stop the server cleanly');
   }

@@ -1,0 +1,325 @@
+# Hosting the MELO bot on Pterodactyl — step by step
+
+A complete walkthrough that takes you from *nothing* to **a bot that is online in
+Discord**. Follow it in order.
+
+**Scope:** this guide gets the **bot working**. The dashboard is optional and is
+covered at the end, because the bot does not need it. Music needs Lavalink,
+which comes after the bot is online — see [Step 8](#step-8-music-lavalink).
+
+---
+
+## What you need first
+
+| Requirement | Notes |
+| --- | --- |
+| Pterodactyl **1.x** panel, admin access | Wings node with at least one free allocation |
+| A **Discord application** | [discord.com/developers/applications](https://discord.com/developers/applications) |
+| A **PostgreSQL database** | The bot does **not** use the panel's database. See Step 2. |
+| ~1.5 GB free disk on the node | `node_modules` is large; the build needs dev dependencies |
+
+> **Pterodactyl cannot run Postgres for you.** Create a free database first
+> (Neon, Supabase, or a VPS you control). It must be reachable **from the node**,
+> so `localhost` in the connection string will not work — use a real hostname.
+
+---
+
+## Step 1 — Create the Discord application
+
+1. Open the [Developer Portal](https://discord.com/developers/applications) → **New Application**.
+2. **Bot** tab → **Reset Token** → copy it. This is `DISCORD_TOKEN`.
+   Treat it like a password; if it leaks, reset it immediately.
+3. **General Information** → copy **Application ID**. This is `DISCORD_CLIENT_ID`.
+4. **Bot** tab → enable **Message Content Intent** (required for chat commands).
+5. **OAuth2 → URL Generator**:
+   - Scopes: `bot`, `applications.commands`
+   - Bot permissions: `View Channels`, `Send Messages`, `Embed Links`,
+     `Read Message History`, `Connect`, `Speak`, `Use External Emojis`
+   - Open the generated URL and add the bot to your server.
+
+Keep the token, the application ID, and the invite URL somewhere handy.
+
+---
+
+## Step 2 — Create the Postgres database
+
+Pick one:
+
+**Option A — a managed provider (easiest)**
+
+- [Neon](https://neon.tech) or [Supabase](https://supabase.com) → create a project →
+  copy the connection string.
+- It looks like `postgresql://user:pass@host/db?sslmode=require`.
+- Set `DATABASE_SSL=true` for these providers.
+
+**Option B — your own Postgres**
+
+```bash
+sudo -u postgres psql <<'SQL'
+CREATE USER melo WITH PASSWORD 'a-long-password';
+CREATE DATABASE melo OWNER melo;
+SQL
+```
+
+Connection string: `postgresql://melo:a-long-password@<server-ip>:5432/melo`
+
+> You do **not** need to create any tables. The bot runs its migrations on first
+> boot and prints `database ready`.
+
+---
+
+## Step 3 — Generate the three secrets
+
+Run this **anywhere** (your laptop, the panel's console, any Linux box):
+
+```bash
+echo "SESSION_SECRET=$(openssl rand -base64 48)"
+echo "ENCRYPTION_KEY=$(openssl rand -hex 32)"
+echo "BOT_BRIDGE_SECRET=$(openssl rand -hex 32)"
+```
+
+Copy all three — you will paste them in Step 5. Do not skip this: the bot
+refuses to start if `SESSION_SECRET`, `ENCRYPTION_KEY` or `BOT_BRIDGE_SECRET`
+are missing or too short.
+
+---
+
+## Step 4 — Import the bot egg
+
+1. Download **`deploy/pterodactyl/egg-melo-bot.json`** from the repo.
+   Use the **raw** file, not a page saved from the browser.
+2. Panel → **Admin → Nests**.
+3. If you have no suitable nest, click **Create New** and name it `MELO`.
+4. Click **Import Egg**:
+   - **Egg File** → the JSON you downloaded
+   - **Associated Nest** → your nest
+   - **Import**
+5. You should land on the egg's page with *"Successfully imported this Egg"*.
+
+> A bare **500 SERVER ERROR** here means a reserved variable name. The current
+> files do not have one — re-download them rather than uploading an old copy.
+> Run `npm run validate:eggs` to check before uploading.
+
+---
+
+## Step 5 — Create the server
+
+**Admin → Servers → Create New**, then fill in:
+
+| Field | Value |
+| --- | --- |
+| **Server Name** | `MELO` |
+| **Server Owner** | your user |
+| **Node** | your node |
+| **Default Allocation** | any free allocation — this becomes the bot's bridge port |
+| **Memory** | `1024` MB minimum (`2048` if you plan to use the dashboard) |
+| **Disk** | `3000` MB minimum |
+| **CPU Limit** | `100` % |
+| **Nest → Egg** | `MELO` → `MELO Bot` |
+| **Docker Image** | `ghcr.io/pterodactyl/yolks:nodejs_22` |
+
+Now open the **Startup** tab and fill the variables. **Only these are mandatory:**
+
+| Variable | Value |
+| --- | --- |
+| `DISCORD_TOKEN` | from Step 1 |
+| `DISCORD_CLIENT_ID` | from Step 1 |
+| `DATABASE_URL` | from Step 2 |
+| `DATABASE_SSL` | `true` for Neon/Supabase, `false` for your own Postgres |
+| `LAVALINK_HOST` | **you do not have this yet** — put `127.0.0.1` for now, fixed in Step 8 |
+| `LAVALINK_PASSWORD` | any string, e.g. `changeme-please` — reused in Step 8 |
+| `SESSION_SECRET` | from Step 3 |
+| `ENCRYPTION_KEY` | from Step 3 |
+| `BOT_BRIDGE_SECRET` | from Step 3 |
+| `PUBLIC_URL` | `https://example.com` is fine for now (only used for dashboard links) |
+
+Also check:
+
+| Variable | Correct value | Why |
+| --- | --- | --- |
+| `GIT_REPO` | `https://github.com/mayamaya24982-boop/V2-MELO.git` | the install clones this |
+| `GIT_BRANCH` | `main`, **or** `arena/4e6d3f38-v2-melo` | see the warning below |
+| `BOT_HTTP_PORT` | `0` | binds the port Pterodactyl allocated |
+| `NODE_ENV` | `production` | leave alone |
+| `DEFAULT_SEARCH_SOURCE` | `ytmsearch` | switch to `scsearch` if YouTube blocks the node |
+
+> **`GIT_BRANCH` matters.** If the deployment work is not merged into `main` yet,
+> `main` is missing the deployment files. Set
+> `GIT_BRANCH=arena/4e6d3f38-v2-melo` until PR #2 is merged, otherwise the
+> install has nothing to build.
+
+Click **Create Server**.
+
+---
+
+## Step 6 — Run the install
+
+The panel starts installing immediately. Open the server → **Console**, and switch
+the log dropdown to **Install** (or wait on the "Installing" screen).
+
+You will see, over roughly 3–8 minutes:
+
+```
+Cloning https://github.com/... (branch ...)
+Installing dependencies...
+Building shared packages...
+Building the bot...
+Install complete.
+```
+
+**Success looks like:** `Install complete.` and the server reaching
+**Installed** / a green state. `apps/bot/dist/index.js` now exists.
+
+If it stops early, read [Install problems](#install-problems) — the same four
+causes account for almost every failure.
+
+---
+
+## Step 7 — Start the bot
+
+Press **Start**. Watch the **Console** for these lines, in this order:
+
+```
+starting MELO
+database ready            ← migrations applied
+logged into Discord
+MELO is ready             ← Pterodactyl marks the server "running" here
+bridge server listening   ← the dashboard bridge, on the allocated port
+```
+
+**The bot is working when you see `MELO is ready`.** Go to Discord and type
+`/play` — the command list should appear. If it does not, the slash commands
+are not registered yet:
+
+> **Console** tab → type `npm run register:commands` → Enter → restart the server.
+
+Set `DISCORD_DEV_GUILD_ID` to your server's ID to make registration instant
+instead of waiting up to an hour for global propagation.
+
+At this point **the bot is online**. Music does not work yet — that is Step 8.
+
+---
+
+## Step 8 — Music (Lavalink)
+
+The bot tolerates a missing Lavalink node: it stays online and `/play` reports
+that no audio node is available. You add Lavalink when you want audio.
+
+### 8a. Create a second server
+
+**Admin → Servers → Create New**:
+
+| Field | Value |
+| --- | --- |
+| **Server Name** | `MELO Lavalink` |
+| **Memory** | `1024` MB |
+| **Disk** | `2000` MB |
+| **Nest → Egg** | `MELO` → `Lavalink 4` |
+| **Docker Image** | `ghcr.io/pterodactyl/yolks:java_21` |
+| **Default Allocation** | **note the port** — call it `<LAVA_PORT>` |
+
+Set the egg variables:
+
+| Variable | Value |
+| --- | --- |
+| `LAVALINK_VERSION` | `4.3.0` (or `latest`) |
+| `LAVALINK_PASSWORD` | **exactly** what you put in the bot's `LAVALINK_PASSWORD` |
+
+Install it, then **Start**. The egg writes `application.yml` for you, already
+bound to `<LAVA_PORT>` with your password. Success looks like:
+
+```
+Lavalink is ready to accept connections.
+```
+
+### 8b. Point the bot at it
+
+Pterodactyl runs each server in its own container, so the bot cannot use
+`127.0.0.1`. Edit the **bot's** startup variables:
+
+| Variable | Value |
+| --- | --- |
+| `LAVALINK_HOST` | your **node's public IP** (the same address you open the panel on) |
+| `LAVALINK_PORT` | `<LAVA_PORT>` |
+| `LAVALINK_PASSWORD` | the same password |
+| `LAVALINK_SECURE` | `false` |
+
+Restart the bot. `lavalink node connected` in its console means audio works.
+
+> If it stays disconnected: the port is not open in the node's firewall. Open
+> `<LAVA_PORT>` **TCP** on the node's host and at your hosting provider.
+
+---
+
+## Install problems
+
+Four causes account for nearly every failed install. Match the console output.
+
+| Console says | Cause | Fix |
+| --- | --- | --- |
+| `npm: not found` | install ran in an image without Node | use the current egg — it installs in `nodejs_22` |
+| `ERROR: no package.json in /mnt/server` | `GIT_REPO` empty or not cloneable | set a public `GIT_REPO`; private repos need a token in the URL |
+| `ERROR: apps/bot/dist/index.js was not produced` | the build failed above this line | scroll up — the real error is earlier |
+| `<VAR>: unbound variable` | an egg variable was empty | set every variable from Step 5 |
+
+---
+
+## Start problems
+
+| Console says | Cause | Fix |
+| --- | --- | --- |
+| `Invalid MELO environment configuration: … DISCORD_TOKEN` | token empty or too short | re-paste `DISCORD_TOKEN` |
+| `Invalid … SESSION_SECRET` | secret shorter than 24 chars | regenerate with Step 3 |
+| `database migration failed` | `DATABASE_URL` unreachable / wrong SSL | test the string from the node; set `DATABASE_SSL` correctly |
+| `An invalid token was provided` | token reset or copied wrong | reset the token in the portal and update the variable |
+| exits instantly, no output | wrong startup command | it must be `NODE_ENV=production node apps/bot/dist/index.js` |
+| `database ready` then silence | Discord connection blocked | the node must allow outbound HTTPS to `discord.com` |
+
+**Do not raise the restart limit to "fix" a crash loop.** A crash loop is a
+config error, and the console already tells you which one.
+
+---
+
+## Optional — the dashboard
+
+Skip this unless you want the web UI. It is a **separate server** and needs the
+same `DATABASE_URL`.
+
+1. Import `egg-melo-dashboard.json`, create a server with
+   ≥ `2048` MB memory and `4000` MB disk.
+2. Set its variables: the same `DATABASE_URL`, `DISCORD_CLIENT_ID`,
+   `DISCORD_CLIENT_SECRET`, `SESSION_SECRET`, `ENCRYPTION_KEY`,
+   `BOT_BRIDGE_SECRET`.
+3. Set `BOT_INTERNAL_URL` to `http://<node-ip>:<bot-allocation>` — the bot's
+   allocation from Step 5, **not** `:8787`.
+4. Set `PUBLIC_URL` to the dashboard's public URL.
+5. In the Discord portal → **OAuth2 → Redirects**, add:
+   `https://<your-dashboard-url>/api/auth/callback`
+6. Open that URL in a browser: Node's `http` cannot do HTTPS, so use Nginx with
+   a certificate in front of it. Never put your Discord client secret on a
+   plain-HTTP address.
+
+Full details and the networking caveats: [`docs/DEPLOY-PTERODACTYL.md`](./DEPLOY-PTERODACTYL.md).
+
+---
+
+## Updating the bot
+
+Open the server → **Startup** → change `GIT_BRANCH` if needed → then use the
+panel's **Reinstall** button. Reinstalling keeps the database; it only rebuilds
+the code.
+
+---
+
+## Quick checklist
+
+- [ ] Discord app created, bot invited, **Message Content Intent** on
+- [ ] Postgres created, connection string tested from the node
+- [ ] `SESSION_SECRET`, `ENCRYPTION_KEY`, `BOT_BRIDGE_SECRET` generated
+- [ ] Bot egg imported (no 500)
+- [ ] Server created with `nodejs_22`, `GIT_REPO`/`GIT_BRANCH` set
+- [ ] Install reached `Install complete.`
+- [ ] Console shows `MELO is ready`
+- [ ] `/play` appears in Discord (else run `npm run register:commands`)
+- [ ] *Music:* Lavalink server running, `LAVALINK_HOST` = node IP, port open
+- [ ] *Optional:* dashboard behind HTTPS with the OAuth redirect registered
