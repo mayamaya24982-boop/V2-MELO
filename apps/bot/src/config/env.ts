@@ -1,6 +1,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { parseBoolean } from '@melo/shared';
+import { validateLavalinkConfig } from './lavalink.js';
 
 /**
  * Environment configuration, validated once at boot.
@@ -61,10 +63,18 @@ export function describeConnectionStringProblem(value: string): string | null {
   return null;
 }
 
+/**
+ * Boolean env parsing.
+ *
+ * Accepts the spellings a human actually types (`TRUE`, ` True `, `on`, `y`,
+ * `1`). Previously only the exact strings `true`/`1`/`yes` counted, so
+ * `DATABASE_SSL=TRUE` silently became false and a typo like `tru` was
+ * indistinguishable from an intentional "off".
+ */
 const boolish = z
   .string()
   .optional()
-  .transform((v) => v === 'true' || v === '1' || v === 'yes');
+  .transform((v) => parseBoolean(v) ?? false);
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -92,7 +102,10 @@ const envSchema = z.object({
   LAVALINK_HOST: z.string().default('localhost'),
   LAVALINK_PORT: z.coerce.number().int().positive().default(2333),
   LAVALINK_PASSWORD: z.string().default('youshallnotpass'),
-  LAVALINK_SECURE: boolish,
+  // Kept as the raw string: `boolish` maps any unrecognised value to false,
+  // which hides typos like "tru". `validateLavalinkConfig` parses it and can
+  // then report the value instead of silently disagreeing with the panel.
+  LAVALINK_SECURE: z.string().optional(),
   LAVALINK_NODE_ID: z.string().default('melo-main'),
   LAVALINK_EXTRA_NODES: z.string().optional().default(''),
 
@@ -153,27 +166,11 @@ export interface Config {
   isProduction: boolean;
   ownerIds: string[];
   lavalinkNodes: Array<{ id: string; host: string; port: number; authorization: string; secure: boolean }>;
+  /** Lavalink configuration faults — reported at boot, never fatal. */
+  lavalinkProblems: string[];
   maxUploadBytes: number;
 }
 
-function parseExtraNodes(raw: string): Array<{ id: string; host: string; port: number; authorization: string; secure: boolean }> {
-  if (!raw.trim()) return [];
-  return raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-    .map((entry, index) => {
-      const [host, port, password] = entry.split(':');
-      return {
-        id: `extra-${index + 1}`,
-        host: host ?? 'localhost',
-        port: Number(port ?? 2333),
-        authorization: password ?? '',
-        secure: false
-      };
-    })
-    .filter((n) => n.host && n.authorization);
-}
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const parsed = envSchema.safeParse(source);
@@ -199,15 +196,16 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     isProduction: env.NODE_ENV === 'production',
     ownerIds: env.DISCORD_OWNER_IDS.split(',').map((s) => s.trim()).filter(Boolean),
     maxUploadBytes: Math.round(env.MAX_UPLOAD_MB * 1024 * 1024),
-    lavalinkNodes: [
-      {
-        id: env.LAVALINK_NODE_ID,
+    ...(() => {
+      const lavalink = validateLavalinkConfig({
         host: env.LAVALINK_HOST,
         port: env.LAVALINK_PORT,
-        authorization: env.LAVALINK_PASSWORD,
-        secure: env.LAVALINK_SECURE
-      },
-      ...parseExtraNodes(env.LAVALINK_EXTRA_NODES)
-    ]
+        password: env.LAVALINK_PASSWORD,
+        secureRaw: env.LAVALINK_SECURE,
+        nodeId: env.LAVALINK_NODE_ID,
+        extraNodesRaw: env.LAVALINK_EXTRA_NODES
+      });
+      return { lavalinkNodes: lavalink.nodes, lavalinkProblems: lavalink.problems };
+    })()
   };
 }

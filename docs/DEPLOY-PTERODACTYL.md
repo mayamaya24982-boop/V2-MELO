@@ -262,8 +262,14 @@ The bridge listens on `0.0.0.0` with **no CORS layer** — every route except
 - Preferred: put bot, dashboard and Lavalink on the **same node/VLAN** and reach
   each other by private IP.
 - If they must cross the public internet, front the bridge with a reverse proxy
-  that allowlists the dashboard's IP and terminates TLS, and set
-  `LAVALINK_SECURE=true` for Lavalink.
+  that allowlists the dashboard's IP and terminates TLS.
+
+  > **`LAVALINK_SECURE` is not the TLS switch you may expect.** It makes the
+  > bot speak `https://` to Lavalink directly, and lavalink-client refuses to
+  > start unless the port is **443**. Pterodactyl gives you an arbitrary
+  > allocation, so `LAVALINK_SECURE=true` plus your allocated port stops the
+  > bot from booting at all. Leave it `false` and let Wings/reverse-proxy
+  > handle TLS.
 - Never expose `BOT_BRIDGE_SECRET` to the browser — the dashboard proxies all
   bridge calls server-side and the browser only ever holds the session cookie.
 
@@ -384,6 +390,19 @@ build a Node project.
 which does not exist. Also make sure `lavalink.server.sources.youtube` is
 `false` while the plugin is installed.
 
+### The bot goes offline immediately: "If secure is true, then the port must be 443"
+
+→ `LAVALINK_SECURE=true` is set while `LAVALINK_PORT` is a Pterodactyl
+allocation (anything other than `443`). lavalink-client rejects that pair in its
+constructor, before any network activity.
+
+**Fix:** set `LAVALINK_SECURE=false` and restart. Lavalink itself speaks plain
+HTTP; Wings and your reverse proxy are what terminate TLS.
+
+This is no longer fatal — the bot logs `LAVALINK CONFIG PROBLEM` and
+`AUDIO DISABLED`, then starts anyway so that every non-music command keeps
+working. If you see those two lines, music is off until the variable is fixed.
+
 ### Lavalink starts but the bot cannot connect
 
 → The bot cannot reach it. Check, in order:
@@ -392,7 +411,10 @@ which does not exist. Also make sure `lavalink.server.sources.youtube` is
    allocated port — `127.0.0.1` is a different container.
 2. `LAVALINK_PASSWORD` on the bot equals `lavalink.server.password` in
    `application.yml`.
-3. `LAVALINK_SECURE=true` only if the node is behind TLS.
+3. `LAVALINK_SECURE` must be `false` unless you front Lavalink with a reverse
+   proxy on port **443**. With `true` and any other port the bot logs
+   `If secure is true, then the port must be 443` and, since this fix, starts
+   without audio rather than exiting.
 
 ### Dashboard cannot reach the bot ("bridge unreachable" / network error)
 

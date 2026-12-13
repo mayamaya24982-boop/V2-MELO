@@ -1,6 +1,6 @@
 import type { ChatInputCommandInteraction, GuildMember, SlashCommandBuilder, SlashCommandOptionsOnlyBuilder, SlashCommandSubcommandsOnlyBuilder } from 'discord.js';
 import type { MusicEngine } from '../music/engine.js';
-import type { LavalinkGateway } from '../music/lavalink-gateway.js';
+import type { AudioGateway } from '../music/gateway.js';
 import type { MeloDatabase } from '@melo/db';
 import type { LyricsService } from '../lyrics/service.js';
 import type { DiscoveryService } from '../services/discovery.js';
@@ -17,7 +17,7 @@ import type { PanelRouter } from '../player/panel-handlers.js';
  */
 export interface CommandContext {
   engine: MusicEngine;
-  gateway: LavalinkGateway;
+  gateway: AudioGateway;
   db: MeloDatabase;
   lyrics: LyricsService;
   discovery: DiscoveryService;

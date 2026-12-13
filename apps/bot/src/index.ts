@@ -6,6 +6,7 @@ import { MELO_VERSION } from '@melo/shared';
 import { loadConfig, loadDotEnv } from './config/env.js';
 import { createLogger, getLogger } from './utils/logger.js';
 import { LavalinkGateway } from './music/lavalink-gateway.js';
+import { UnavailableGateway } from './music/unavailable-gateway.js';
 import { MusicEngine } from './music/engine.js';
 import { DatabaseCollector } from './music/collector.js';
 import { LyricsService, LrclibProvider } from './lyrics/service.js';
@@ -85,11 +86,28 @@ async function main(): Promise<void> {
     partials: [Partials.Channel]
   });
 
-  const gateway = new LavalinkGateway(client, getLogger('lavalink'), {
-    nodes: config.lavalinkNodes,
-    defaultSearchSource: config.env.DEFAULT_SEARCH_SOURCE,
-    spotify: config.env.SPOTIFY_CLIENT_ID ? { clientId: config.env.SPOTIFY_CLIENT_ID, clientSecret: config.env.SPOTIFY_CLIENT_SECRET } : null
-  });
+  // ── Lavalink ───────────────────────────────────────────────────────────
+  // A malformed node config used to throw out of the LavalinkNode constructor
+  // and exit the process, taking every non-music command down with it. Report
+  // the faults and start without audio instead.
+  for (const problem of config.lavalinkProblems) {
+    log.error({ hint: problem }, 'LAVALINK CONFIG PROBLEM');
+  }
+
+  const gateway: LavalinkGateway | UnavailableGateway = config.lavalinkNodes.length === 0
+    ? new UnavailableGateway('No usable Lavalink node was configured.')
+    : new LavalinkGateway(client, getLogger('lavalink'), {
+        nodes: config.lavalinkNodes,
+        defaultSearchSource: config.env.DEFAULT_SEARCH_SOURCE,
+        spotify: config.env.SPOTIFY_CLIENT_ID ? { clientId: config.env.SPOTIFY_CLIENT_ID, clientSecret: config.env.SPOTIFY_CLIENT_SECRET } : null
+      });
+
+  if (gateway instanceof UnavailableGateway) {
+    log.error(
+      { hint: 'Fix LAVALINK_HOST, LAVALINK_PORT, LAVALINK_PASSWORD and LAVALINK_SECURE in the panel, then restart. Music is disabled until then; every other command works.' },
+      'AUDIO DISABLED — the bot is running without a Lavalink node'
+    );
+  }
 
   const collector = new DatabaseCollector(db, gateway, getLogger('collector'));
   const engine = new MusicEngine({
@@ -168,7 +186,7 @@ async function main(): Promise<void> {
   // Discord voice payloads must be forwarded to Lavalink raw
   client.on('raw', (packet: { t?: string; d?: unknown }) => {
     if (packet.t === 'VOICE_STATE_UPDATE' || packet.t === 'VOICE_SERVER_UPDATE') {
-      gateway.sendRaw(packet.d);
+      if (gateway instanceof LavalinkGateway) gateway.sendRaw(packet.d);
     }
   });
 
@@ -239,8 +257,9 @@ async function main(): Promise<void> {
         await engine.persistSession(session.guildId).catch(() => undefined);
       }
       await bridge.stop();
-      if (typeof (gateway.manager.nodeManager as unknown as { disconnectAll?: (reason: string) => void }).disconnectAll === 'function') {
-        (gateway.manager.nodeManager as unknown as { disconnectAll: (reason: string) => void }).disconnectAll('shutdown');
+      if (gateway instanceof LavalinkGateway) {
+        const nodes = gateway.manager.nodeManager as unknown as { disconnectAll?: (reason: string) => void };
+        if (typeof nodes.disconnectAll === 'function') nodes.disconnectAll('shutdown');
       }
       await client.destroy();
       await db.close();

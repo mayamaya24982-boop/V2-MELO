@@ -13,7 +13,7 @@ import {
 } from '@melo/shared';
 import type { MeloDatabase } from '@melo/db';
 import type { MusicEngine } from '../music/engine.js';
-import type { LavalinkGateway } from '../music/lavalink-gateway.js';
+import type { AudioGateway } from '../music/gateway.js';
 import type { Logger } from '../utils/logger.js';
 import type { Client } from 'discord.js';
 
@@ -28,7 +28,7 @@ import type { Client } from 'discord.js';
 
 export interface BridgeDeps {
   engine: MusicEngine;
-  gateway: LavalinkGateway;
+  gateway: AudioGateway;
   db: MeloDatabase;
   client: Client;
   log: Logger;

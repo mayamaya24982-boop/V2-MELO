@@ -15,6 +15,7 @@ import { commandMap } from '../commands/index.js';
 import { playlistAutocomplete } from '../commands/playlists/playlist.js';
 import { EphemeralFlags, respond } from '../utils/discord.js';
 import type { LavalinkGateway } from '../music/lavalink-gateway.js';
+import { UnavailableGateway } from '../music/unavailable-gateway.js';
 import { buildNowPlayingActivity, maybeUpdateVoiceStatus } from '../services/presence.js';
 import { syncGlobalCommands } from '../services/command-sync.js';
 import { commands } from '../commands/index.js';
@@ -29,7 +30,7 @@ import { commands } from '../commands/index.js';
 
 export interface EventDeps {
   client: Client;
-  gateway: LavalinkGateway;
+  gateway: LavalinkGateway | UnavailableGateway;
   ctx: CommandContext;
   controller?: import('../player/controller.js').NowPlayingController;
   /** Used to reconcile global slash commands with the code on every boot. */
@@ -72,7 +73,7 @@ export function registerEvents({ client, gateway, ctx, controller, rest, devGuil
     } else if (configuredId) {
       log.info({ applicationId: appId }, 'DISCORD_CLIENT_ID matches the bot token');
     }
-    gateway.init(readyClient.user.id);
+    if (!(gateway instanceof UnavailableGateway)) gateway.init(readyClient.user.id);
     readyClient.user.setPresence({
       status: 'online',
       activities: [{ name: 'Your Music. Your Space. Your Sound.', type: ActivityType.Custom } as never]
@@ -209,63 +210,66 @@ export function registerEvents({ client, gateway, ctx, controller, rest, devGuil
   });
 
   // ── Lavalink player events ────────────────────────────────────────────
-  gateway.manager.on('trackStart', async (player: Player, track) => {
-    const guild = client.guilds.cache.get(player.guildId);
-    if (!guild) return;
-    const session = engine.getSession(player.guildId);
-    if (session) {
-      const raw = track as unknown as { info?: { title?: string; author?: string; artworkUrl?: string } };
-      session.currentTrack = (await gateway.currentTrack(player.guildId)) ?? session.currentTrack;
-      session.trackStartedAt = Date.now();
-      void raw;
-    }
-    await refreshPresenceForGuild(player.guildId, ctx);
-    maybeUpdateVoiceStatus(player, ctx, client).catch(() => undefined);
-    const textChannelId = session?.textChannelId;
-    if (controller && textChannelId) {
-      await controller.publish(player.guildId, textChannelId).catch((error) =>
-        log.debug({ err: (error as Error).message }, 'controller publish failed')
-      );
-    }
-  });
-
-  gateway.manager.on('trackEnd', async (player: Player) => {
-    // engine decides repeat/autoplay/stop; Lavalink plays queue tracks itself
-    if (player.queue.tracks.length === 0) {
-      await engine.handleTrackEnd(player.guildId, 'finished').catch((error) => {
-        log.warn({ err: (error as Error).message }, 'track end handling failed');
-      });
-      await refreshPresenceForGuild(player.guildId, ctx);
-    }
-  });
-
-  gateway.manager.on('trackError', async (player: Player, track, payload) => {
-    log.warn({ guildId: player.guildId, err: payload?.exception?.message }, 'track error');
-    const session = engine.getSession(player.guildId);
-    if (session?.textChannelId) {
-      const channel = client.channels.cache.get(session.textChannelId);
-      if (channel?.isSendable()) {
-        const title = (track as unknown as { info?: { title?: string } })?.info?.title ?? 'Unknown track';
-        await channel
-          .send({ content: `⚠️ Could not play **${title}** — skipping. \`${(payload?.exception?.message ?? 'unknown error').slice(0, 200)}\`` })
-          .catch(() => undefined);
+  // With no usable node there is no manager and therefore no player events.
+  if (!(gateway instanceof UnavailableGateway)) {
+    gateway.manager.on('trackStart', async (player: Player, track) => {
+      const guild = client.guilds.cache.get(player.guildId);
+      if (!guild) return;
+      const session = engine.getSession(player.guildId);
+      if (session) {
+        const raw = track as unknown as { info?: { title?: string; author?: string; artworkUrl?: string } };
+        session.currentTrack = (await gateway.currentTrack(player.guildId)) ?? session.currentTrack;
+        session.trackStartedAt = Date.now();
+        void raw;
       }
-    }
-  });
+      await refreshPresenceForGuild(player.guildId, ctx);
+      maybeUpdateVoiceStatus(player, ctx, client).catch(() => undefined);
+      const textChannelId = session?.textChannelId;
+      if (controller && textChannelId) {
+        await controller.publish(player.guildId, textChannelId).catch((error) =>
+          log.debug({ err: (error as Error).message }, 'controller publish failed')
+        );
+      }
+    });
 
-  gateway.manager.on('queueEnd', async (player: Player) => {
-    await engine.handleTrackEnd(player.guildId, 'finished').catch(() => undefined);
-    await refreshPresenceForGuild(player.guildId, ctx);
-  });
+    gateway.manager.on('trackEnd', async (player: Player) => {
+      // engine decides repeat/autoplay/stop; Lavalink plays queue tracks itself
+      if (player.queue.tracks.length === 0) {
+        await engine.handleTrackEnd(player.guildId, 'finished').catch((error) => {
+          log.warn({ err: (error as Error).message }, 'track end handling failed');
+        });
+        await refreshPresenceForGuild(player.guildId, ctx);
+      }
+    });
 
-  gateway.manager.on('playerDisconnect', async (player: Player) => {
-    log.info({ guildId: player.guildId }, 'player disconnected from voice');
-    await engine.persistSession(player.guildId).catch(() => undefined);
-  });
+    gateway.manager.on('trackError', async (player: Player, track, payload) => {
+      log.warn({ guildId: player.guildId, err: payload?.exception?.message }, 'track error');
+      const session = engine.getSession(player.guildId);
+      if (session?.textChannelId) {
+        const channel = client.channels.cache.get(session.textChannelId);
+        if (channel?.isSendable()) {
+          const title = (track as unknown as { info?: { title?: string } })?.info?.title ?? 'Unknown track';
+          await channel
+            .send({ content: `⚠️ Could not play **${title}** — skipping. \`${(payload?.exception?.message ?? 'unknown error').slice(0, 200)}\`` })
+            .catch(() => undefined);
+        }
+      }
+    });
 
-  gateway.manager.on('playerDestroy', async (player: Player, reason?: string) => {
-    log.info({ guildId: player.guildId, reason }, 'player destroyed');
-  });
+    gateway.manager.on('queueEnd', async (player: Player) => {
+      await engine.handleTrackEnd(player.guildId, 'finished').catch(() => undefined);
+      await refreshPresenceForGuild(player.guildId, ctx);
+    });
+
+    gateway.manager.on('playerDisconnect', async (player: Player) => {
+      log.info({ guildId: player.guildId }, 'player disconnected from voice');
+      await engine.persistSession(player.guildId).catch(() => undefined);
+    });
+
+    gateway.manager.on('playerDestroy', async (player: Player, reason?: string) => {
+      log.info({ guildId: player.guildId, reason }, 'player destroyed');
+    });
+  }
 }
 
 /**
