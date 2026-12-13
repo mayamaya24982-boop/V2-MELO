@@ -416,6 +416,28 @@ working. If you see those two lines, music is off until the variable is fixed.
    `If secure is true, then the port must be 443` and, since this fix, starts
    without audio rather than exiting.
 
+### The bot logs "lavalink rejected the connection" every few seconds
+
+```
+{"module":"lavalink","node":"melo-main","reason":{"code":1000,
+ "reason":"proxy-close:lavalink-error"},"msg":"lavalink node disconnected"}
+{"module":"lavalink","node":"melo-main","msg":"lavalink node connected"}
+```
+
+→ Repeating `connected` / `disconnected` pairs with `code 1000` and
+`lavalink-error` mean Lavalink **accepted the socket and then refused it**.
+The bot now names this instead of printing the raw reason.
+
+1. **A password mismatch is the cause almost every time.** `LAVALINK_PASSWORD`
+   on the bot must equal `lavalink.server.password` in `application.yml` —
+   exactly, including case and trailing whitespace. Copy them side by side.
+2. If they match, Lavalink itself is unhealthy — restart the **Lavalink** server
+   and read *its* console, not the bot's.
+
+The reconnect loop is now bounded to 8 attempts inside a 60-second window, so a
+permanent failure reports `Unable to connect after 8 attempts` and stops instead
+of retrying forever.
+
 ### Dashboard cannot reach the bot ("bridge unreachable" / network error)
 
 → Wings only routes the port(s) allocated to a server. If the bot listened on

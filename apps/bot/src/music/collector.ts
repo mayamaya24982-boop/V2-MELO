@@ -60,7 +60,10 @@ export class DatabaseCollector implements Collector {
         playedMs: entry.playedMs,
         completed: entry.completed
       })
-      .catch((error) => this.log.warn({ err: (error as Error).message }, 'failed to record history'));
+      .then(() => {
+        this.persistenceFailing = false;
+      })
+      .catch((error) => this.reportPersistFailure(error, 'history write'));
   }
 
   async saveSession(guildId: string, state: SessionPersistState | null): Promise<void> {
