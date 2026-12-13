@@ -7,6 +7,35 @@ import { normalizeTrack, type LavalinkTrack } from './normalize.js';
 import type { Logger } from '../utils/logger.js';
 
 /**
+ * Interpret a node disconnect reason.
+ *
+ * Kept pure so it can be tested without a socket. Lavalink closes the
+ * WebSocket with code 1000 and reason `lavalink-error` when it accepts the
+ * connection and then refuses it — in practice a password mismatch, or an
+ * unhealthy server. lavalink-client reconnects for any 1000 close that is not
+ * an explicit `Node-Destroy`, so the cycle repeats forever and the raw reason
+ * never says what to fix.
+ */
+export type DisconnectKind = 'rejected' | 'dropped';
+
+export interface DisconnectVerdict {
+  kind: DisconnectKind;
+  hint: string | null;
+}
+
+export function classifyDisconnect(reason: unknown): DisconnectVerdict {
+  const text = String((reason as { reason?: string } | null | undefined)?.reason ?? '');
+  if (/lavalink-error/i.test(text)) {
+    return {
+      kind: 'rejected',
+      hint:
+        'Lavalink closed the connection with an error. The usual cause is LAVALINK_PASSWORD not matching lavalink.server.password in application.yml — compare them character by character, including case. If they match, Lavalink itself is unhealthy: restart it and read its own log.'
+    };
+  }
+  return { kind: 'dropped', hint: null };
+}
+
+/**
  * Real audio gateway backed by Lavalink v4 (>= 4.2.0 required for DAVE).
  * All Discord voice encryption is handled by the node; this class only issues
  * commands and translates state into MELO's normalised models.
@@ -30,8 +59,13 @@ export class LavalinkGateway implements AudioGateway {
         port: node.port,
         authorization: node.authorization,
         secure: node.secure,
-        retryAmount: 10,
+        // Bounded: an auth failure produced an unbounded reconnect loop
+        // (~8 cycles in 4s locally, one every ~5s in the live console).
+        // 8 attempts over a minute either recovers from a restart or gives up
+        // and reports why, instead of hammering the node forever.
+        retryAmount: 8,
         retryDelay: 5000,
+        retryTimespan: 60_000,
         requestTimeout: 12_000
       })),
       sendToShard: (guildId, payload) => {
@@ -68,6 +102,14 @@ export class LavalinkGateway implements AudioGateway {
       this.log.info({ node: node.id }, 'lavalink node connected');
     });
     this.manager.nodeManager.on('disconnect', (node, reason) => {
+      const verdict = classifyDisconnect(reason);
+      if (verdict.kind === 'rejected') {
+        this.log.error(
+          { node: node.id, code: (reason as { code?: number } | undefined)?.code, err: (reason as { reason?: string })?.reason, hint: verdict.hint },
+          'lavalink rejected the connection'
+        );
+        return;
+      }
       this.log.warn({ node: node.id, reason }, 'lavalink node disconnected');
     });
   }
