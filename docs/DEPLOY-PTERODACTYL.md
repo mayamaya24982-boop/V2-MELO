@@ -67,12 +67,9 @@ GIT_REPO   = https://github.com/mayamaya24982-boop/V2-MELO.git
 GIT_BRANCH = main
 ```
 
-> **Deploying before the deployment branch is merged.** `GIT_BRANCH` defaults to
-> `main`, which is only correct once the Pterodactyl/deployment work is merged
-> into `main`. Until then, set `GIT_BRANCH=arena/4e6d3f38-v2-melo` — deploying
-> `main` gives you a repo **without** `deploy/` and without the dashboard
-> `server.js` fix, so the dashboard would fail with
-> *"Could not find a production build"*.
+> **`GIT_BRANCH` must contain the code you want to run.** It defaults to `main`,
+> which now includes `deploy/` and the dashboard `server.js` fix. Only change it
+> if you forked MELO and deploy from your own branch.
 
 If it is empty and you have not uploaded the repository yourself, install fails
 immediately with `ERROR: no package.json in /mnt/server` — the server never

@@ -138,15 +138,15 @@ Also check:
 | Variable | Correct value | Why |
 | --- | --- | --- |
 | `GIT_REPO` | `https://github.com/mayamaya24982-boop/V2-MELO.git` | the install clones this |
-| `GIT_BRANCH` | `main`, **or** `arena/4e6d3f38-v2-melo` | see the warning below |
+| `GIT_BRANCH` | `main` | the deployment files are merged into `main` |
 | `BOT_HTTP_PORT` | `0` | binds the port Pterodactyl allocated |
 | `NODE_ENV` | `production` | leave alone |
 | `DEFAULT_SEARCH_SOURCE` | `ytmsearch` | switch to `scsearch` if YouTube blocks the node |
 
-> **`GIT_BRANCH` matters.** If the deployment work is not merged into `main` yet,
-> `main` is missing the deployment files. Set
-> `GIT_BRANCH=arena/4e6d3f38-v2-melo` until PR #2 is merged, otherwise the
-> install has nothing to build.
+> **`GIT_BRANCH` must be `main`** (or your own branch if you forked and
+> customised MELO). The egg and the code it builds are both on `main`; pointing
+> this at a branch that does not exist makes the install fail with
+> `ERROR: no package.json in /mnt/server`.
 
 Click **Create Server**.
 
