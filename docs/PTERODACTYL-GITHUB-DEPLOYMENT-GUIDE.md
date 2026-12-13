@@ -418,6 +418,19 @@ Admin-only fields: node, allocation pool, resource limits, egg, Docker image.
 Server-owner fields: startup variables, files, backups, SFTP, and **Reinstall**
 (`settings.reinstall` is a server permission, not an admin one).
 
+> **The "owner id field is required" error.** On the creation form, *Server
+> Owner*, *Node* and *Allocation* are **search boxes**, not dropdowns. The script
+> sets `minimumInputLength: 2`, so clicking them shows an empty field and there
+> is no list to browse. If you submit without typing, the panel reports *"There
+> was an error validating the data provided. The owner id field is required."*
+>
+> Type at least two characters of the user's email, then choose the result. If
+> nothing matches, the page's AJAX (`/admin/users/accounts.json`) is failing —
+> usually blocked JavaScript, or the panel has no other user to select.
+>
+> Note also that **egg variables cannot be set on this form.** Create the server
+> first, then fill them on the server's **Startup** tab.
+
 ### 5.3 Choose the egg
 
 An **egg** is the recipe: Docker images, install script, startup command,

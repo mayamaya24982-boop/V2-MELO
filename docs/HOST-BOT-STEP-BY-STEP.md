@@ -109,7 +109,7 @@ are missing or too short.
 | Field | Value |
 | --- | --- |
 | **Server Name** | `MELO` |
-| **Server Owner** | your user |
+| **Server Owner** | **type your email — it is a search box, not a dropdown** (see below) |
 | **Node** | your node |
 | **Default Allocation** | any free allocation — this becomes the bot's bridge port |
 | **Memory** | `1024` MB minimum (`2048` if you plan to use the dashboard) |
@@ -118,7 +118,43 @@ are missing or too short.
 | **Nest → Egg** | `MELO` → `MELO Bot` |
 | **Docker Image** | `ghcr.io/pterodactyl/yolks:nodejs_22` |
 
-Now open the **Startup** tab and fill the variables. **Only these are mandatory:**
+> ### The Server Owner field looks empty and refuses to submit
+>
+> This is the most common first stumbling block, and it is not a bug.
+>
+> *Server Owner* is a **search box**, not a dropdown. The panel's script sets
+> `minimumInputLength: 2` and only then queries `/admin/users/accounts.json`, so:
+>
+> - clicking it shows **nothing** — there is no list to open
+> - submitting with it untouched sends no `owner_id`, and the panel answers
+>   *"There was an error validating the data provided. **The owner id field is
+>   required.**"*
+>
+> **Type at least two characters of a user's email address**, then pick the user
+> from the results. The field must show a name and email address before you
+> submit.
+>
+> The same widget is used for *Node* and *Allocation*. If a dropdown appears
+> completely empty, check these in order:
+>
+> 1. Are you typing at least 2 characters? (Most common by far.)
+> 2. Does the panel have more than one user? A broken admin role on your only
+>    account can hide it from the list.
+> 3. Is the page's JavaScript blocked — an aggressive mobile browser privacy
+>    mode, a script blocker, or no network access to the panel itself? The list
+>    is loaded by AJAX, so with JS off every one of these fields stays empty.
+> 4. If only one account exists and it still does not appear, create a second
+>    user in **Admin → Users** and use it as the owner.
+>
+> A server **must** have an owner. There is no "unowned" server in Pterodactyl.
+
+Click **Create Server** — the panel creates the server, but with the egg's
+default variables. You cannot set egg variables on the creation form.
+
+### Step 5b — Fill the startup variables
+
+Open the new server (the panel takes you to it), then **Startup** tab.
+**Only these are mandatory:**
 
 | Variable | Value |
 | --- | --- |
@@ -147,8 +183,6 @@ Also check:
 > customised MELO). The egg and the code it builds are both on `main`; pointing
 > this at a branch that does not exist makes the install fail with
 > `ERROR: no package.json in /mnt/server`.
-
-Click **Create Server**.
 
 ---
 
