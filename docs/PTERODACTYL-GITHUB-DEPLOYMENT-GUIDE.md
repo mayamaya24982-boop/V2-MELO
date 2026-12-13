@@ -430,6 +430,13 @@ Server-owner fields: startup variables, files, backups, SFTP, and **Reinstall**
 >
 > Note also that **egg variables cannot be set on this form.** Create the server
 > first, then fill them on the server's **Startup** tab.
+>
+> **MongoDB, Redis and friends.** The panel's per-server **Databases** feature is
+> MySQL/MariaDB only — it provisions databases by issuing MySQL statements
+> (`DatabaseRepositoryInterface::createDatabase`/`createUser`), and there is no
+> engine selector. A non-MySQL database must run as **its own server with its own
+> egg**, which gives it its own port, so your app reaches it at the **node's IP**,
+> never `127.0.0.1`. See [`HOST-MONGODB-PTERODACTYL.md`](HOST-MONGODB-PTERODACTYL.md).
 
 ### 5.3 Choose the egg
 

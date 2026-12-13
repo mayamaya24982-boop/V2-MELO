@@ -30,9 +30,10 @@ const KNOWN_YOLKS = {
     'nodejs_23', 'nodejs_24', 'nodejs_25'],
   java: Array.from({ length: 20 }, (_, i) => `java_${i + 8}`),
   installers: ['alpine', 'debian'],
+  mongodb: ['mongodb_7', 'mongodb_8'],
 };
 
-const files = ['egg-melo-bot.json', 'egg-melo-dashboard.json', 'egg-lavalink.json'];
+const files = ['egg-melo-bot.json', 'egg-melo-dashboard.json', 'egg-lavalink.json', 'egg-mongodb.json'];
 let failures = 0;
 let warnings = 0;
 
@@ -80,6 +81,13 @@ for (const file of files) {
   // --- startup ------------------------------------------------------------
   if (!egg.startup?.trim()) fail(id, 'startup is empty');
   else pass(id, `startup: ${egg.startup}`);
+
+  // A process whose stdout is redirected to a file prints nothing to the console,
+  // so config.startup.done can never match and the server sits on "starting".
+  if (/--logpath(?!=)/.test(egg.startup ?? '') && !/--logtostdout\b|--logpath\s+\/dev\/stdout/.test(egg.startup ?? '')) {
+    fail(id, 'startup redirects the log with --logpath, so the "done" marker is never printed to the ' +
+      'console and the server stays on "starting" forever. Drop --logpath and let mongod log to stdout.');
+  }
 
   // --- installation script ------------------------------------------------
   const inst = egg.scripts?.installation;
@@ -191,6 +199,20 @@ for (const file of files) {
 
   if (typeof egg.config?.stop !== 'string' || !egg.config.stop) {
     fail(id, 'config.stop is missing — the panel cannot stop the server cleanly');
+  } else {
+    // EggConfigurationService::convertStopToNewFormat() only emits a real signal
+    // when the value starts with a caret. Anything else becomes type=command and
+    // is written verbatim into the container's stdin, which silently does nothing
+    // for a process that is not reading stdin (mongod, javalin, Lavalink…).
+    const stop = egg.config.stop.trim();
+    if (!stop.startsWith('^')) {
+      warn(id, `config.stop = "${stop}" is sent to the process STDIN as text, not as a signal. ` +
+        'Use "^TERM"/"^INT" for a real signal, or "^C" for the default stop.');
+    } else if (!['^C', '^TERM', '^INT', '^KILL', '^QUIT', '^HUP'].includes(stop.toUpperCase())) {
+      warn(id, `config.stop = "${stop}" — only ^C/^TERM/^INT/^KILL/^QUIT/^HUP are meaningful.`);
+    } else {
+      pass(id, `config.stop = "${stop}" (real signal)`);
+    }
   }
 }
 

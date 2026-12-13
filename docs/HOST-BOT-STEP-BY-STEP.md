@@ -21,6 +21,10 @@ which comes after the bot is online — see [Step 8](#step-8--music-lavalink).
 > **Pterodactyl cannot run Postgres for you.** Create a free database first
 > (Neon, Supabase, or a VPS you control). It must be reachable **from the node**,
 > so `localhost` in the connection string will not work — use a real hostname.
+>
+> Want to self-host a database inside Pterodactyl instead? That works for
+> **MongoDB** (its own server + egg), not for MELO's Postgres. See
+> [`HOST-MONGODB-PTERODACTYL.md`](HOST-MONGODB-PTERODACTYL.md).
 
 ---
 
