@@ -1,0 +1,29 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1B1030"/>
+      <stop offset="0.55" stop-color="#0E0A1A"/>
+      <stop offset="1" stop-color="#09090F"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#8B5CF6" stop-opacity="0.55"/>
+      <stop offset="0.7" stop-color="#8B5CF6" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glyph" x1="176" y1="150" x2="360" y2="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F5F3FF"/>
+      <stop offset="1" stop-color="#C4B5FD"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="216" r="196" fill="url(#glow)"/>
+  <g opacity="0.5" stroke="#A78BFA" stroke-width="1">
+    <circle cx="256" cy="256" r="148" stroke-opacity="0.35"/>
+    <circle cx="256" cy="256" r="196" stroke-opacity="0.18"/>
+  </g>
+  <g filter="url(#soft)">
+    <path d="M158 352V166c0-11 13-16 21-8l77 89 77-89c8-8 21-3 21 8v186" stroke="url(#glyph)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <circle cx="256" cy="398" r="14" fill="#D8B4FE" fill-opacity="0.9"/>
+  <text x="256" y="452" text-anchor="middle" font-family="ui-sans-serif, system-ui" font-size="22" letter-spacing="10" fill="#A78BFA" fill-opacity="0.65">M E L O</text>
+</svg>

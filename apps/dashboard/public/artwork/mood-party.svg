@@ -1,0 +1,28 @@
+<svg width="400" height="400" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2A0A22"/>
+      <stop offset="0.6" stop-color="#BE185D" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#09090F"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="320" x2="0" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#BE185D"/>
+      <stop offset="1" stop-color="#F9A8D4"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="0.5" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#F9A8D4" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#F9A8D4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <circle cx="200" cy="168" r="150" fill="url(#orb)"/>
+  <rect x="80" y="230" width="14" height="90" rx="7" fill="url(#bar)" opacity="0.85"/>
+  <rect x="120" y="160" width="14" height="160" rx="7" fill="url(#bar)" opacity="0.80"/>
+  <rect x="160" y="220" width="14" height="100" rx="7" fill="url(#bar)" opacity="0.75"/>
+  <rect x="200" y="130" width="14" height="190" rx="7" fill="url(#bar)" opacity="0.70"/>
+  <rect x="240" y="210" width="14" height="110" rx="7" fill="url(#bar)" opacity="0.65"/>
+  <rect x="280" y="140" width="14" height="180" rx="7" fill="url(#bar)" opacity="0.60"/>
+  <text x="32" y="352" font-family="ui-sans-serif, system-ui" font-size="30" font-weight="700" fill="#FFFFFF" fill-opacity="0.94">Party</text>
+  <text x="368" y="64" font-size="34" text-anchor="middle">🪩</text>
+  <text x="370" y="352" text-anchor="end" font-family="ui-sans-serif, system-ui" font-size="11" letter-spacing="4" fill="#F9A8D4" fill-opacity="0.7">MELO</text>
+</svg>

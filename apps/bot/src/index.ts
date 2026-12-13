@@ -1,0 +1,236 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client, GatewayIntentBits, Partials } from 'discord.js';
+import { MeloDatabase } from '@melo/db';
+import { MELO_VERSION } from '@melo/shared';
+import { loadConfig, loadDotEnv } from './config/env.js';
+import { createLogger, getLogger } from './utils/logger.js';
+import { LavalinkGateway } from './music/lavalink-gateway.js';
+import { MusicEngine } from './music/engine.js';
+import { DatabaseCollector } from './music/collector.js';
+import { LyricsService, LrclibProvider } from './lyrics/service.js';
+import { DiscoveryService } from './services/discovery.js';
+import { GuildConfigService } from './services/guild-config.js';
+import { PermissionGuard } from './services/permissions.js';
+import { BridgeServer } from './services/bridge-server.js';
+import { VoiceStatusService } from './services/voice-status.js';
+import { PanelRouter } from './player/panel-handlers.js';
+import { NowPlayingController } from './player/controller.js';
+import { EmojiManager } from '@melo/shared';
+import { registerEvents } from './events/handlers.js';
+import type { CommandContext } from './commands/types.js';
+
+/**
+ * MELO bot entrypoint.
+ *
+ * Boot order matters: env → logger → database (migrations) → Discord client →
+ * Lavalink → services → bridge server → events → login. Any fatal startup
+ * problem is logged with actionable context before exit.
+ */
+
+const startedAt = Date.now();
+const here = dirname(fileURLToPath(import.meta.url));
+
+async function main(): Promise<void> {
+  loadDotEnv();
+  const config = loadConfig();
+  const log = createLogger(config.env.LOG_LEVEL);
+  log.info({ version: MELO_VERSION, env: config.env.NODE_ENV }, 'starting MELO');
+
+  // ── Database ───────────────────────────────────────────────────────────
+  const db = MeloDatabase.connect(
+    {
+      connectionString: config.env.DATABASE_URL,
+      ssl: config.env.DATABASE_SSL ? { rejectUnauthorized: false } : undefined
+    },
+    { maxTracks: config.env.MAX_PLAYLIST_TRACKS, maxPerUser: config.env.MAX_PLAYLISTS_PER_USER }
+  );
+  const migrationsDir = process.env.MELO_MIGRATIONS_DIR ?? join(here, '../../../database/migrations');
+  try {
+    const result = await db.migrate(migrationsDir, (msg) => log.info(msg));
+    log.info({ applied: result.appliedNow, pending: result.pending.length }, 'database ready');
+  } catch (error) {
+    log.error({ err: (error as Error).message }, 'database migration failed — continuing with degraded features');
+  }
+
+  // ── Discord ────────────────────────────────────────────────────────────
+  const client = new Client({
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildVoiceStates,
+      GatewayIntentBits.GuildMembers,
+      GatewayIntentBits.GuildMessages
+    ],
+    partials: [Partials.Channel]
+  });
+
+  const gateway = new LavalinkGateway(client, getLogger('lavalink'), {
+    nodes: config.lavalinkNodes,
+    defaultSearchSource: config.env.DEFAULT_SEARCH_SOURCE,
+    spotify: config.env.SPOTIFY_CLIENT_ID ? { clientId: config.env.SPOTIFY_CLIENT_ID, clientSecret: config.env.SPOTIFY_CLIENT_SECRET } : null
+  });
+
+  const collector = new DatabaseCollector(db, gateway, getLogger('collector'));
+  const engine = new MusicEngine({
+    gateway,
+    collector,
+    playlists: db.playlists,
+    limits: {
+      maxQueueSize: config.env.MAX_QUEUE_SIZE,
+      maxVolume: config.env.MAX_VOLUME,
+      defaultVolume: config.env.DEFAULT_VOLUME
+    }
+    // realtime listener is attached by the bridge server once it is listening
+  });
+
+  const guildConfigs = new GuildConfigService(db, getLogger('guild-config'));
+  const permissions = new PermissionGuard(guildConfigs, async (guildId, userId) => {
+    const guild = client.guilds.cache.get(guildId);
+    if (!guild) return null;
+    const member = await guild.members.fetch(userId).catch(() => null);
+    return member;
+  });
+  const lyricsProvider = new LrclibProvider(config.env.LYRICS_PROVIDER_URL, config.env.LYRICS_SEARCH_TIMEOUT_MS, getLogger('lyrics'));
+  const lyrics = new LyricsService(
+    lyricsProvider,
+    {
+      get: (key) => db.cache.getLyrics(key),
+      set: (key, payload, provider) => db.cache.setLyrics(key, payload, provider)
+    },
+    getLogger('lyrics')
+  );
+  const discovery = new DiscoveryService(db, gateway, getLogger('discovery'));
+  const emoji = EmojiManager.forGuild(null);
+
+  const ctx: CommandContext = {
+    engine,
+    gateway,
+    db,
+    lyrics,
+    discovery,
+    guildConfigs,
+    permissions,
+    panels: undefined as unknown as PanelRouter,
+    controller: undefined as unknown as NowPlayingController,
+    emoji,
+    log: getLogger('commands'),
+    config: {
+      defaultSearchSource: config.env.DEFAULT_SEARCH_SOURCE,
+      maxUploadBytes: config.maxUploadBytes,
+      ownerIds: config.ownerIds,
+      publicUrl: config.env.PUBLIC_URL,
+      version: MELO_VERSION,
+      startedAt
+    }
+  };
+
+  ctx.controller = new NowPlayingController({
+    client,
+    engine,
+    db,
+    emojiFor: () => emoji,
+    log: getLogger('controller')
+  });
+
+  ctx.panels = new PanelRouter({
+    engine,
+    db,
+    lyrics,
+    configService: guildConfigs,
+    permissions,
+    log: getLogger('panels'),
+    emojiFor: () => emoji,
+    controller: ctx.controller
+  });
+
+  // Discord voice payloads must be forwarded to Lavalink raw
+  client.on('raw', (packet: { t?: string; d?: unknown }) => {
+    if (packet.t === 'VOICE_STATE_UPDATE' || packet.t === 'VOICE_SERVER_UPDATE') {
+      gateway.sendRaw(packet.d);
+    }
+  });
+
+  registerEvents({ client, gateway, ctx, controller: ctx.controller });
+
+  // keep voice channel status in sync with the real player state
+  const statusTicker = setInterval(async () => {
+    for (const session of engine.listSessions()) {
+      const snapshot = await engine.snapshot(session.guildId).catch(() => null);
+      if (snapshot?.voiceChannelId && snapshot.current) {
+        await voiceStatus.apply(snapshot).catch(() => undefined);
+      }
+    }
+  }, 20_000);
+  statusTicker.unref();
+
+  const voiceStatus = new VoiceStatusService(client, getLogger('voice-status'));
+
+  const bridge = new BridgeServer({
+    engine,
+    gateway,
+    db,
+    client,
+    log: getLogger('bridge'),
+    secret: config.env.BOT_BRIDGE_SECRET,
+    version: MELO_VERSION,
+    startedAt,
+    publicUrl: config.env.PUBLIC_URL,
+    permissions,
+    voiceStatus
+  });
+  try {
+    await bridge.start(config.env.BOT_HTTP_PORT);
+  } catch (error) {
+    log.error({ err: (error as Error).message, port: config.env.BOT_HTTP_PORT }, 'bridge server failed to start');
+  }
+
+  await client.login(config.env.DISCORD_TOKEN);
+  log.info('logged into Discord');
+
+  // ── Housekeeping + graceful shutdown ──────────────────────────────────
+  const housekeeping = setInterval(async () => {
+    await db.cache.prune().catch(() => undefined);
+    for (const session of engine.listSessions()) {
+      await engine.persistSession(session.guildId).catch(() => undefined);
+    }
+  }, 5 * 60_000);
+  housekeeping.unref();
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log.info({ signal }, 'graceful shutdown started');
+    clearInterval(housekeeping);
+    clearInterval(statusTicker);
+    try {
+      for (const session of engine.listSessions()) {
+        await engine.persistSession(session.guildId).catch(() => undefined);
+      }
+      await bridge.stop();
+      if (typeof (gateway.manager.nodeManager as unknown as { disconnectAll?: (reason: string) => void }).disconnectAll === 'function') {
+        (gateway.manager.nodeManager as unknown as { disconnectAll: (reason: string) => void }).disconnectAll('shutdown');
+      }
+      await client.destroy();
+      await db.close();
+    } catch (error) {
+      log.warn({ err: (error as Error).message }, 'error during shutdown');
+    }
+    log.info('shutdown complete');
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+
+  process.on('unhandledRejection', (reason) => {
+    log.error({ err: String(reason) }, 'unhandled rejection');
+  });
+  process.on('uncaughtException', (error) => {
+    log.error({ err: error.message, stack: error.stack }, 'uncaught exception');
+  });
+}
+
+main().catch((error) => {
+  console.error('Fatal startup error:', error);
+  process.exit(1);
+});

@@ -1,0 +1,27 @@
+<svg width="400" height="400" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="400" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#230B2E"/>
+      <stop offset="0.6" stop-color="#7E22CE" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#09090F"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="320" x2="0" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7E22CE"/>
+      <stop offset="1" stop-color="#E9D5FF"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="0.5" cy="0.42" r="0.5">
+      <stop offset="0" stop-color="#E9D5FF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#E9D5FF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="400" fill="url(#bg)"/>
+  <circle cx="200" cy="168" r="150" fill="url(#orb)"/>
+  <rect x="90" y="240" width="14" height="80" rx="7" fill="url(#bar)" opacity="0.85"/>
+  <rect x="140" y="190" width="14" height="130" rx="7" fill="url(#bar)" opacity="0.80"/>
+  <rect x="190" y="220" width="14" height="100" rx="7" fill="url(#bar)" opacity="0.75"/>
+  <rect x="240" y="170" width="14" height="150" rx="7" fill="url(#bar)" opacity="0.70"/>
+  <rect x="290" y="210" width="14" height="110" rx="7" fill="url(#bar)" opacity="0.65"/>
+  <text x="32" y="352" font-family="ui-sans-serif, system-ui" font-size="30" font-weight="700" fill="#FFFFFF" fill-opacity="0.94">Romantic</text>
+  <text x="368" y="64" font-size="34" text-anchor="middle">💜</text>
+  <text x="370" y="352" text-anchor="end" font-family="ui-sans-serif, system-ui" font-size="11" letter-spacing="4" fill="#E9D5FF" fill-opacity="0.7">MELO</text>
+</svg>
