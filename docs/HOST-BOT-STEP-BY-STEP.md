@@ -280,6 +280,110 @@ config error, and the console already tells you which one.
 
 ---
 
+## Adding files to your server
+
+Every server has its own **File Manager** at **Server → Files**. There are five
+ways to put a file there, and they are not interchangeable.
+
+### 1. Upload from your computer
+
+**Files → Upload** (the cloud icon), then drag files in or pick them.
+
+Files go **straight to Wings**, not through PHP — so PHP's
+`upload_max_filesize` is irrelevant here. The real limit is Wings' own config:
+
+```yaml
+# /etc/pterodactyl/config.yml  on the node
+api:
+  upload_limit: 100   # megabytes, per file
+```
+
+Above that you get a *"File is too large to upload"* error. Raise it **on the
+node** and restart Wings — changing anything in the panel has no effect.
+
+Uploading into a folder that already has a file of the same name **overwrites**
+it silently. There is no prompt.
+
+### 2. Create an empty file and edit it
+
+Best for `.env` files, JSON and small configs.
+
+1. **Files → New File** → type the name, e.g. `.env` → **Create**
+   (In most browsers you can cancel the editor that opens.)
+2. Click the file's name → the editor opens → paste your content → **Save**.
+
+> **MELO note:** you rarely need a `.env` on Pterodactyl. Panel startup
+> variables are injected as real environment variables, and the bot only fills
+> *gaps* from `.env` (`loadDotEnv` skips any key already set). So **panel
+> variables always win** and a `.env` cannot override them — verified. Use the
+> Startup tab, not a `.env`.
+
+### 3. Download a file straight from a URL
+
+The fastest route for a jar or an archive, and it runs on the node so it is not
+limited by your connection.
+
+1. **Files** → click the **Pull File** button (globe icon).
+2. **URL** → e.g.
+   `https://github.com/lavalink-devs/Lavalink/releases/download/4.3.0/Lavalink.jar`
+3. **File name** → must include the extension, e.g. `Lavalink.jar`.
+4. **Directory** → `/` for the server root.
+5. **Pull**.
+
+The download happens asynchronously; watch the file appear in the list.
+
+> The URL must be publicly reachable from the node. A GitHub *release* link
+> works; a browser-saved page or a link behind a login does not.
+
+### 4. SFTP — for many files, or folders
+
+**Server → Settings → SFTP Details** shows the host, port (`2022` by default),
+username and a launcher command. The username is the long string such as
+`admin.<server-uuid>`, not your email.
+
+```bash
+sftp -P 2022 admin.abc123@<node-ip>
+put ./my-plugin.jar /plugins/
+put -r ./config/ /config/
+```
+
+Use the password from the panel, not your account password, unless you have
+uploaded SSH keys.
+
+SFTP is the only practical way to upload a **directory tree** — the web uploader
+accepts files only. To move a whole tree without SFTP, zip it, upload the
+archive with **File Manager → ... → Compress/Decompress**.
+
+### 5. Via the install script
+
+If a file should exist on *every* server built from an egg, do not upload it —
+put it in the egg's install script. That is how the Lavalink egg writes its
+`application.yml`, and it is why the file is correct on every install.
+
+### Which one for MELO?
+
+| Goal | Method |
+| --- | --- |
+| Change a config value for the bot | **Startup variables** — not a file |
+| Upload a Lavalink plugin jar | **Pull File**, into `/plugins/` |
+| Bring your own `application.yml` | Upload it **before** first install |
+| Change many files | **SFTP** |
+| Make it permanent for all servers | the **egg's install script** |
+
+> **The `application.yml` trap.** The Lavalink egg only writes its config when
+> the file does **not** exist:
+>
+> ```bash
+> if [ -f application.yml ]; then
+>   echo "Keeping the existing application.yml"
+> ```
+>
+> So uploading your own is supported — but if you want the generated one back,
+> **delete** `application.yml` and run **Reinstall**. Reinstall does not wipe
+> files (`server/install.go`: *"does not touch any existing files … other than
+> what the script modifies"*), so your uploads survive it. Only **deleting the
+> server** removes everything.
+
 ## Optional — the dashboard
 
 Skip this unless you want the web UI. It is a **separate server** and needs the
