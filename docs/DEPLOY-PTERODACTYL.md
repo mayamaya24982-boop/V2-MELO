@@ -158,12 +158,23 @@ Discord credentials, so you can provision the schema before the bot is configure
 
 ### Register slash commands
 
+**Automatic — nothing to do.** The bot reconciles global commands with the code
+on every startup (`apps/bot/src/services/command-sync.ts`). It reads Discord's
+current list once and only writes when something differs, so a restart with no
+code change costs a single GET.
+
+The manual command still exists for pushing definitions without a restart. It
+uses the same code path, so the two can never disagree:
+
 ```bash
 npm run register:commands
 ```
 
-Global commands can take up to an hour to appear. Set `DISCORD_DEV_GUILD_ID` to
-make them instant in one guild while testing.
+Global commands can take up to an hour to appear the first time. Set
+`DISCORD_DEV_GUILD_ID` to make them instant in one guild while testing.
+
+Command registration is **global only**. Guilds the bot joins inherit the
+commands automatically, so no per-guild registration exists to get out of sync.
 
 ### Start
 

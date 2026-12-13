@@ -150,7 +150,16 @@ async function main(): Promise<void> {
     }
   });
 
-  registerEvents({ client, gateway, ctx, controller: ctx.controller });
+  registerEvents({
+    client,
+    gateway,
+    ctx,
+    controller: ctx.controller,
+    // The client's REST instance is already authenticated and rate-limit aware,
+    // so command sync reuses it instead of building a second REST client.
+    rest: client.rest as unknown as import('./services/command-sync.js').CommandRest,
+    devGuildId: config.env.DISCORD_DEV_GUILD_ID
+  });
 
   // keep voice channel status in sync with the real player state
   const statusTicker = setInterval(async () => {

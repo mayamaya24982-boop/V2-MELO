@@ -16,6 +16,8 @@ import { playlistAutocomplete } from '../commands/playlists/playlist.js';
 import { EphemeralFlags, respond } from '../utils/discord.js';
 import type { LavalinkGateway } from '../music/lavalink-gateway.js';
 import { buildNowPlayingActivity, maybeUpdateVoiceStatus } from '../services/presence.js';
+import { syncGlobalCommands } from '../services/command-sync.js';
+import { commands } from '../commands/index.js';
 
 /**
  * Discord event wiring.
@@ -30,9 +32,12 @@ export interface EventDeps {
   gateway: LavalinkGateway;
   ctx: CommandContext;
   controller?: import('../player/controller.js').NowPlayingController;
+  /** Used to reconcile global slash commands with the code on every boot. */
+  rest?: import('../services/command-sync.js').CommandRest;
+  devGuildId?: string;
 }
 
-export function registerEvents({ client, gateway, ctx, controller }: EventDeps): void {
+export function registerEvents({ client, gateway, ctx, controller, rest, devGuildId }: EventDeps): void {
   const { engine, log } = ctx;
 
   // The live player card follows real snapshot changes, throttled per guild.
@@ -54,6 +59,11 @@ export function registerEvents({ client, gateway, ctx, controller }: EventDeps):
     });
     // start presence refresh loop
     startPresenceLoop(readyClient, ctx);
+    // Reconcile global commands with the code. This replaces the manual
+    // `npm run register:commands` step: a deploy that adds, changes or removes a
+    // command self-heals on the next boot, and a boot with no changes costs a
+    // single GET. Failure here must not stop the bot, hence the catch.
+    await syncCommands(readyClient, rest, devGuildId, ctx);
     // lazily restore sessions that were interrupted by a restart
     for (const guild of readyClient.guilds.cache.values()) {
       const restored = await engine
@@ -66,6 +76,12 @@ export function registerEvents({ client, gateway, ctx, controller }: EventDeps):
     }
   });
 
+  /**
+   * A new guild needs NO command registration: global commands are inherited by
+   * every guild the application is authorised in, so registering per-guild would
+   * duplicate work and risks drift between guilds. We only persist the guild row
+   * and log the command availability so the outcome is visible in the console.
+   */
   client.on(Events.GuildCreate, async (guild) => {
     await ctx.db.guilds
       .upsert({
@@ -76,11 +92,37 @@ export function registerEvents({ client, gateway, ctx, controller }: EventDeps):
         memberCount: guild.memberCount
       })
       .catch((error) => log.warn({ err: (error as Error).message }, 'failed to persist guild'));
+
+    // `available` is Discord's own per-guild view of the application's commands.
+    // It is populated from the guild payload, so no extra API call is made here.
+    const available = guild.commands?.cache.size ?? 0;
+    log.info(
+      { guildId: guild.id, guildName: guild.name, memberCount: guild.memberCount, commandsAvailable: available },
+      available > 0
+        ? 'joined new guild — global commands inherited, no per-guild registration needed'
+        : 'joined new guild — global commands will appear once Discord propagates them (up to ~1h on first registration)'
+    );
   });
 
   client.on(Events.GuildDelete, async (guild) => {
     await ctx.db.guilds.remove(guild.id).catch(() => undefined);
     await engine.destroySession(guild.id).catch(() => undefined);
+  });
+
+  /**
+   * A joining member must NOT trigger command registration. Global commands are
+   * already visible to every member of the guild; per-member registration is not
+   * a thing in Discord. What a new member does need is a `users` row, because
+   * favourites, playlists, history and preferences all have a foreign key to it.
+   * That row is created lazily on first interaction anyway, so this is a warm-up
+   * rather than a hard requirement — and it is the only per-member work done.
+   */
+  client.on(Events.GuildMemberAdd, async (member) => {
+    if (member.user.bot) return;
+    await ctx.db.users
+      .ensure(member.id)
+      .catch((error) => log.debug({ err: (error as Error).message, userId: member.id }, 'failed to warm user row'));
+    log.debug({ guildId: member.guild.id, userId: member.id }, 'member joined — user row ensured, commands unchanged');
   });
 
   client.on(Events.InteractionCreate, async (interaction: Interaction) => {
@@ -204,6 +246,52 @@ export function registerEvents({ client, gateway, ctx, controller }: EventDeps):
   gateway.manager.on('playerDestroy', async (player: Player, reason?: string) => {
     log.info({ guildId: player.guildId, reason }, 'player destroyed');
   });
+}
+
+/**
+ * Reconcile global slash commands with the code, logging a human-readable
+ * summary. Never throws: command sync failing is worth an alert, not a crash,
+ * because the bot's other features still work with the previously registered set.
+ */
+async function syncCommands(
+  client: Client,
+  rest: EventDeps['rest'],
+  devGuildId: string | undefined,
+  ctx: CommandContext
+): Promise<void> {
+  const { log } = ctx;
+  if (!rest) {
+    log.warn('no REST client supplied — skipping command synchronisation');
+    return;
+  }
+  try {
+    const result = await syncGlobalCommands({
+      clientId: client.user!.id,
+      commands,
+      devGuildId: devGuildId || undefined,
+      log,
+      rest
+    });
+    if (result.unchanged) {
+      log.info({ commands: result.registered }, 'slash commands already in sync — no request sent');
+    } else {
+      log.info(
+        {
+          registered: result.registered,
+          created: result.created,
+          updated: result.updated,
+          removed: result.removed,
+          devGuild: result.devGuildRegistered || undefined
+        },
+        'slash commands synchronised'
+      );
+    }
+  } catch (error) {
+    log.error(
+      { err: (error as Error).message },
+      'slash command synchronisation failed — previously registered commands remain active'
+    );
+  }
 }
 
 async function handleVoiceState(oldState: VoiceState, newState: VoiceState, ctx: CommandContext, client: Client): Promise<void> {

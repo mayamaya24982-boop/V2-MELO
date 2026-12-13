@@ -226,13 +226,36 @@ bridge server listening   ← the dashboard bridge, on the allocated port
 ```
 
 **The bot is working when you see `MELO is ready`.** Go to Discord and type
-`/play` — the command list should appear. If it does not, the slash commands
-are not registered yet:
+`/play` — the command list should appear.
 
-> **Console** tab → type `npm run register:commands` → Enter → restart the server.
+**You no longer need to register commands by hand.** On every boot the bot
+reconciles Discord's global command list with the commands in the code, so a
+deploy that adds, changes or removes a command fixes itself. Look for one of:
 
-Set `DISCORD_DEV_GUILD_ID` to your server's ID to make registration instant
-instead of waiting up to an hour for global propagation.
+```
+slash commands synchronised                       {"registered":38,"created":["newcmd"],…}
+slash commands already in sync — no request sent   {"commands":38}
+```
+
+The second line means nothing changed, so no API request was made — that is the
+normal path after a restart.
+
+Two things worth knowing:
+
+- **Global propagation is not instant.** On a *first* registration Discord can
+  take up to an hour to show commands in a server. This is Discord's cache, not
+  a bug; restarting the bot does not speed it up.
+- **New servers need nothing.** When the bot joins a server it inherits the
+  global commands automatically — there is no per-server registration and no
+  command to run. The console logs `joined new guild …` with the guild ID.
+
+If `/play` still does not appear after an hour, run the manual sync once and
+read the error it prints:
+
+> **Console** tab → type `npm run register:commands` → Enter.
+
+Set `DISCORD_DEV_GUILD_ID` to your server's ID to publish commands to that one
+server instantly while testing.
 
 At this point **the bot is online**. Music does not work yet — that is Step 8.
 
