@@ -17,7 +17,7 @@
   "startup": "java -Xms128M -Xmx{{SERVER_MEMORY}}M -jar Lavalink.jar",
   "config": {
     "files": "{}",
-    "startup": "{\"done\": \"Started Launcher\"}",
+    "startup": "{\"done\": \"Lavalink is ready to accept connections.\"}",
     "logs": "{}",
     "stop": "^C"
   },

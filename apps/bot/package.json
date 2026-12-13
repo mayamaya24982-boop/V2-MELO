@@ -12,7 +12,8 @@
     "register:commands": "tsx src/scripts/register-commands.ts",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:status": "tsx src/scripts/migrate.ts --status",
-    "clean": "tsc -b --clean"
+    "clean": "tsc -b --clean",
+    "commands:inspect": "tsx src/scripts/inspect-commands.ts"
   },
   "dependencies": {
     "@melo/db": "*",

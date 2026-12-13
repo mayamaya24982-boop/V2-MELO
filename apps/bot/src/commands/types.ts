@@ -29,6 +29,8 @@ export interface CommandContext {
   log: Logger;
   config: {
     defaultSearchSource: string;
+    /** DISCORD_CLIENT_ID as configured. Compared with the token's app id at boot. */
+    applicationId: string;
     maxUploadBytes: number;
     ownerIds: string[];
     publicUrl: string;

@@ -16,6 +16,11 @@ they cannot talk over `localhost` — that single fact drives most of this guide
 
 ---
 
+> **New to this?** Read
+> [`HOST-BOT-STEP-BY-STEP.md`](./HOST-BOT-STEP-BY-STEP.md) instead — it walks
+> through the Discord app, the database and the first successful start in order.
+> This document is the reference for all the details.
+
 ## 0. Before you start
 
 You need, from the [Discord Developer Portal](https://discord.com/developers/applications):
@@ -62,12 +67,9 @@ GIT_REPO   = https://github.com/mayamaya24982-boop/V2-MELO.git
 GIT_BRANCH = main
 ```
 
-> **Deploying before the deployment branch is merged.** `GIT_BRANCH` defaults to
-> `main`, which is only correct once the Pterodactyl/deployment work is merged
-> into `main`. Until then, set `GIT_BRANCH=arena/4e6d3f38-v2-melo` — deploying
-> `main` gives you a repo **without** `deploy/` and without the dashboard
-> `server.js` fix, so the dashboard would fail with
-> *"Could not find a production build"*.
+> **`GIT_BRANCH` must contain the code you want to run.** It defaults to `main`,
+> which now includes `deploy/` and the dashboard `server.js` fix. Only change it
+> if you forked MELO and deploy from your own branch.
 
 If it is empty and you have not uploaded the repository yourself, install fails
 immediately with `ERROR: no package.json in /mnt/server` — the server never
@@ -156,12 +158,23 @@ Discord credentials, so you can provision the schema before the bot is configure
 
 ### Register slash commands
 
+**Automatic — nothing to do.** The bot reconciles global commands with the code
+on every startup (`apps/bot/src/services/command-sync.ts`). It reads Discord's
+current list once and only writes when something differs, so a restart with no
+code change costs a single GET.
+
+The manual command still exists for pushing definitions without a restart. It
+uses the same code path, so the two can never disagree:
+
 ```bash
 npm run register:commands
 ```
 
-Global commands can take up to an hour to appear. Set `DISCORD_DEV_GUILD_ID` to
-make them instant in one guild while testing.
+Global commands can take up to an hour to appear the first time. Set
+`DISCORD_DEV_GUILD_ID` to make them instant in one guild while testing.
+
+Command registration is **global only**. Guilds the bot joins inherit the
+commands automatically, so no per-guild registration exists to get out of sync.
 
 ### Start
 
@@ -321,11 +334,28 @@ Bugs found and fixed during verification:
 
 Symptom → cause → fix. These are the failures this egg set actually had.
 
-### The egg will not import at all
+### Import shows a bare "500 SERVER ERROR" page
 
-*Import reports a validation error.* → A variable is using a **reserved name**
-(`SERVER_PORT` is the usual culprit). Remove it; Pterodactyl injects it. Run
-`npm run validate:eggs` to see which file and which name.
+This is the exact symptom of a **reserved variable name**. It is not a bug in
+your panel, and the stack trace is hidden on purpose.
+
+The chain is:
+
+1. `EggVariable::$validationRules` has `notIn:SERVER_MEMORY,SERVER_IP,SERVER_PORT,…`
+2. the model rejects the row and throws `DataValidationException`
+3. that exception's `getStatusCode()` is **hardcoded to `500`**
+
+So a reserved name never shows a friendly message — it shows the same blank
+error page as a crash. The usual culprit is `SERVER_PORT`, which people add
+believing the server needs to be told its port. It does not: Wings injects
+`SERVER_PORT` into every container itself.
+
+Fix: delete the offending variable and re-import. `npm run validate:eggs` names
+the file and the variable before you upload anything.
+
+> If your eggs already have no reserved names and you still see a 500, the panel
+> log is the only place with the answer:
+> `tail -50 /var/www/pterodactyl/storage/logs/laravel-*.log`
 
 ### "Image not found" / server never starts, no console output
 

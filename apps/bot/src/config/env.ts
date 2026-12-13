@@ -7,6 +7,60 @@ import { z } from 'zod';
  * Fails fast with a readable report instead of crashing deep in a handler.
  */
 
+/**
+ * Explain what is wrong with a Postgres connection string in terms the user can
+ * act on. Returns null when the string is usable.
+ *
+ * Why this exists: pg hands the string to `pg-connection-string`, which calls
+ * `new URL()`. Anything it cannot parse throws a bare "Invalid URL" with no
+ * mention of DATABASE_URL, so the failure reads as a mystery during migration.
+ *
+ * Measured against pg-connection-string 2.x, "Invalid URL" is thrown *only* for
+ * a bad port. Verified shapes that throw:
+ *   postgres://u:p@host:abc/db        non-numeric port
+ *   postgres://u:p@host:54.32/db      float port
+ *   postgres://u:p@host:-1/db         negative port
+ *   postgres://u:p@host:5432:99/db    two colons (port pasted twice)
+ * Passwords containing "@", ":" or spaces do NOT throw — pg takes the last "@"
+ * as the userinfo separator — so this must not blame the password.
+ */
+export function describeConnectionStringProblem(value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed !== value) return 'has leading or trailing whitespace — remove it';
+  if (!/^postgres(ql)?:\/\//i.test(trimmed)) {
+    return 'must start with postgres:// or postgresql://';
+  }
+
+  // pg uses the LAST "@" as the boundary between userinfo and host, so anything
+  // before it (including further "@" and ":" characters) is the password.
+  const afterScheme = trimmed.replace(/^postgres(ql)?:\/\//i, '');
+  const at = afterScheme.lastIndexOf('@');
+  const hostAndPath = at === -1 ? afterScheme : afterScheme.slice(at + 1);
+  const authority = hostAndPath.split(/[/?]/)[0] ?? '';
+
+  const colonCount = (authority.match(/:/g) ?? []).length;
+  if (colonCount > 1) {
+    return `has more than one ":" in the host section ("${authority}"). ` +
+      'The port is probably included twice — it belongs once, e.g. postgres://user:pass@host:5432/db';
+  }
+
+  const port = colonCount === 1 ? authority.slice(authority.lastIndexOf(':') + 1) : '';
+  if (port !== '') {
+    if (!/^\d+$/.test(port)) {
+      return `has an invalid port "${port}". The port must be a whole number, e.g. postgres://user:pass@host:5432/db`;
+    }
+    const numeric = Number(port);
+    if (numeric < 1 || numeric > 65535) {
+      return `has port ${port}, which is out of range — use 1-65535 (Postgres normally listens on 5432)`;
+    }
+  }
+
+  if (authority === '') {
+    return 'has no host — expected postgres://user:pass@host:5432/db';
+  }
+  return null;
+}
+
 const boolish = z
   .string()
   .optional()
@@ -22,7 +76,17 @@ const envSchema = z.object({
   DISCORD_DEV_GUILD_ID: z.string().optional().default(''),
   DISCORD_OWNER_IDS: z.string().optional().default(''),
 
-  DATABASE_URL: z.string().min(5, 'DATABASE_URL is required'),
+  DATABASE_URL: z
+    .string()
+    .min(5, 'DATABASE_URL is required')
+    // pg passes the connection string to `pg-connection-string`, which calls
+    // `new URL()`. An invalid port makes it throw a bare "Invalid URL" long
+    // after this point, with nothing naming the variable at fault. Validate the
+    // shape here so the message is actionable instead.
+    .superRefine((value, ctx) => {
+      const problem = describeConnectionStringProblem(value);
+      if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `DATABASE_URL ${problem}` });
+    }),
   DATABASE_SSL: boolish,
 
   LAVALINK_HOST: z.string().default('localhost'),

@@ -1,240 +1,240 @@
 {
-  "_comment": "MELO bot egg for Pterodactyl 1.x. Import: Admin \u2192 Nests \u2192 Import Egg. Node 22 is required by package.json engines.",
-  "meta": {
-    "version": "PTDL_v2",
-    "update_url": null
-  },
-  "exported_at": "2026-12-13T00:00:00+00:00",
-  "name": "MELO Bot",
-  "author": "melo@localhost",
-  "description": "MELO Discord music bot (Lavalink 4.3 client). Builds the monorepo, migrates Postgres, then runs the bot. Requires a separate Lavalink server and reachable Postgres.",
-  "features": null,
-  "docker_images": {
-    "Node.js 22": "ghcr.io/pterodactyl/yolks:nodejs_22",
-    "Node.js 20": "ghcr.io/pterodactyl/yolks:nodejs_20_debian"
-  },
-  "file_denylist": [],
-  "startup": "NODE_ENV=production node apps/bot/dist/index.js",
-  "config": {
-    "files": "{}",
-    "startup": "{\"done\": \"MELO is ready\"}",
-    "logs": "{}",
-    "stop": "^C"
-  },
-  "scripts": {
-    "installation": {
-      "script": "#!/bin/bash\nset -euo pipefail\n\ncd /mnt/server\n\n# ---------------------------------------------------------------------------\n# 1. Fetch the source. Either clone GIT_REPO or use files already uploaded.\n# ---------------------------------------------------------------------------\nif [ -n \"${GIT_REPO:-}\" ]; then\n  echo \"Cloning ${GIT_REPO:-} (branch ${GIT_BRANCH:-})...\"\n  rm -rf /tmp/melo-src\n  git clone --depth 1 --branch \"${GIT_BRANCH:-main}\" \"${GIT_REPO:-}\" /tmp/melo-src\n  cp -a /tmp/melo-src/. /mnt/server/\n  rm -rf /tmp/melo-src\nfi\n\nif [ ! -f package.json ]; then\n  echo \"ERROR: no package.json in /mnt/server.\"\n  echo \"Set the GIT_REPO variable (e.g. https://github.com/you/V2-MELO.git) and reinstall.\"\n  exit 1\nfi\n\n# ---------------------------------------------------------------------------\n# 2. Install every dependency, including dev dependencies (build needs them).\n# ---------------------------------------------------------------------------\necho \"Installing dependencies (this takes a few minutes)...\"\nif [ -f package-lock.json ]; then\n  npm ci --include=dev --no-audit --no-fund\nelse\n  npm install --include=dev --no-audit --no-fund\nfi\n\n# ---------------------------------------------------------------------------\n# 3. Build the shared packages and the bot.\n# ---------------------------------------------------------------------------\necho \"Building shared packages...\"\nnpm run build:packages\n\necho \"Building the bot...\"\nnpm run build --workspace @melo/bot\n\n# ---------------------------------------------------------------------------\n# 4. Sanity check: the startup command points at this file.\n# ---------------------------------------------------------------------------\nif [ ! -f apps/bot/dist/index.js ]; then\n  echo \"ERROR: apps/bot/dist/index.js was not produced by the build.\"\n  exit 1\nfi\n\necho \"-----------------------------------------\"\necho \"Install complete.\"\necho \"Next steps:\"\necho \"  1. Fill in the Startup variables (DISCORD_TOKEN, DATABASE_URL, LAVALINK_*).\"\necho \"  2. Start the server - migrations are applied automatically.\"\necho \"  3. Run 'npm run register:commands' from this console afterwards.\"\necho \"-----------------------------------------\"\n",
-      "container": "ghcr.io/pterodactyl/yolks:nodejs_22",
-      "entrypoint": "/bin/bash"
-    }
-  },
-  "variables": [
-    {
-      "name": "Git Repository",
-      "description": "Repository to clone during install. Replace with your own fork if you customised MELO. Must be publicly cloneable.",
-      "env_variable": "GIT_REPO",
-      "default_value": "https://github.com/mayamaya24982-boop/V2-MELO.git",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|max:255"
+    "_comment": "MELO bot egg for Pterodactyl 1.x. Import: Admin \u2192 Nests \u2192 Import Egg. Node 22 is required by package.json engines.",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
     },
-    {
-      "name": "Git Branch",
-      "description": "Branch to clone.",
-      "env_variable": "GIT_BRANCH",
-      "default_value": "main",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|max:100"
+    "exported_at": "2026-12-13T00:00:00+00:00",
+    "name": "MELO Bot",
+    "author": "melo@localhost",
+    "description": "MELO Discord music bot (Lavalink 4.3 client). Builds the monorepo, migrates Postgres, then runs the bot. Requires a separate Lavalink server and reachable Postgres.",
+    "features": null,
+    "docker_images": {
+        "Node.js 22": "ghcr.io/pterodactyl/yolks:nodejs_22",
+        "Node.js 20": "ghcr.io/pterodactyl/yolks:nodejs_20_debian"
     },
-    {
-      "name": "Discord Bot Token",
-      "description": "Developer Portal \u2192 Bot \u2192 Reset Token.",
-      "env_variable": "DISCORD_TOKEN",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string"
+    "file_denylist": [],
+    "startup": "NODE_ENV=production node apps/bot/dist/index.js",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"MELO is ready\"}",
+        "logs": "{}",
+        "stop": "^C"
     },
-    {
-      "name": "Discord Client ID",
-      "description": "Application ID from the Developer Portal.",
-      "env_variable": "DISCORD_CLIENT_ID",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string"
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\nset -euo pipefail\n\ncd /mnt/server\n\n# ---------------------------------------------------------------------------\n# 1. Fetch the source. Either clone GIT_REPO or use files already uploaded.\n# ---------------------------------------------------------------------------\nif [ -n \"${GIT_REPO:-}\" ]; then\n  echo \"Cloning ${GIT_REPO:-} (branch ${GIT_BRANCH:-})...\"\n  rm -rf /tmp/melo-src\n  git clone --depth 1 --branch \"${GIT_BRANCH:-main}\" \"${GIT_REPO:-}\" /tmp/melo-src\n  cp -a /tmp/melo-src/. /mnt/server/\n  rm -rf /tmp/melo-src\nfi\n\nif [ ! -f package.json ]; then\n  echo \"ERROR: no package.json in /mnt/server.\"\n  echo \"Set the GIT_REPO variable (e.g. https://github.com/you/V2-MELO.git) and reinstall.\"\n  exit 1\nfi\n\n# ---------------------------------------------------------------------------\n# 2. Install every dependency, including dev dependencies (build needs them).\n# ---------------------------------------------------------------------------\necho \"Installing dependencies (this takes a few minutes)...\"\nif [ -f package-lock.json ]; then\n  npm ci --include=dev --no-audit --no-fund\nelse\n  npm install --include=dev --no-audit --no-fund\nfi\n\n# ---------------------------------------------------------------------------\n# 3. Build the shared packages and the bot.\n# ---------------------------------------------------------------------------\necho \"Building shared packages...\"\nnpm run build:packages\n\necho \"Building the bot...\"\nnpm run build --workspace @melo/bot\n\n# ---------------------------------------------------------------------------\n# 4. Sanity check: the startup command points at this file.\n# ---------------------------------------------------------------------------\nif [ ! -f apps/bot/dist/index.js ]; then\n  echo \"ERROR: apps/bot/dist/index.js was not produced by the build.\"\n  exit 1\nfi\n\necho \"-----------------------------------------\"\necho \"Install complete.\"\necho \"Next steps:\"\necho \"  1. Fill in the Startup variables (DISCORD_TOKEN, DATABASE_URL, LAVALINK_*).\"\necho \"  2. Start the server - migrations are applied automatically.\"\necho \"  3. Run 'npm run register:commands' from this console afterwards.\"\necho \"-----------------------------------------\"\n",
+            "container": "ghcr.io/pterodactyl/yolks:nodejs_22",
+            "entrypoint": "/bin/bash"
+        }
     },
-    {
-      "name": "Discord Client Secret",
-      "description": "OAuth2 client secret \u2014 only needed if the dashboard runs; the bot ignores it.",
-      "env_variable": "DISCORD_CLIENT_SECRET",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string"
-    },
-    {
-      "name": "Dev Guild ID",
-      "description": "Optional. Registers slash commands instantly to this guild instead of globally.",
-      "env_variable": "DISCORD_DEV_GUILD_ID",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string"
-    },
-    {
-      "name": "Owner IDs",
-      "description": "Comma separated user IDs allowed to use operator commands.",
-      "env_variable": "DISCORD_OWNER_IDS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string"
-    },
-    {
-      "name": "Database URL",
-      "description": "Postgres connection string. Must be reachable from this container (use the DB host's IP, not localhost).",
-      "env_variable": "DATABASE_URL",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string"
-    },
-    {
-      "name": "Database SSL",
-      "description": "true for most managed providers (Neon, Supabase, Railway public).",
-      "env_variable": "DATABASE_SSL",
-      "default_value": "false",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|in:true,false"
-    },
-    {
-      "name": "Lavalink Host",
-      "description": "Hostname or IP of your Lavalink server. NOT localhost \u2014 Pterodactyl isolates servers in separate containers.",
-      "env_variable": "LAVALINK_HOST",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string"
-    },
-    {
-      "name": "Lavalink Port",
-      "description": "Port Lavalink listens on.",
-      "env_variable": "LAVALINK_PORT",
-      "default_value": "2333",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|integer|between:1,65535"
-    },
-    {
-      "name": "Lavalink Password",
-      "description": "Must match the password in Lavalink's application.yml.",
-      "env_variable": "LAVALINK_PASSWORD",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string"
-    },
-    {
-      "name": "Lavalink Secure",
-      "description": "true only if Lavalink is behind TLS.",
-      "env_variable": "LAVALINK_SECURE",
-      "default_value": "false",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|in:true,false"
-    },
-    {
-      "name": "Public URL",
-      "description": "Public HTTPS URL of the dashboard. Used for links in embeds and the OAuth redirect.",
-      "env_variable": "PUBLIC_URL",
-      "default_value": "https://example.com",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|max:255"
-    },
-    {
-      "name": "Session Secret",
-      "description": "32+ random characters. Generate with: openssl rand -base64 48",
-      "env_variable": "SESSION_SECRET",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|min:24"
-    },
-    {
-      "name": "Encryption Key",
-      "description": "Encrypts user secrets at rest. Generate with: openssl rand -hex 32",
-      "env_variable": "ENCRYPTION_KEY",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|min:16"
-    },
-    {
-      "name": "Bridge Secret",
-      "description": "Shared HMAC secret between bot and dashboard. Generate with: openssl rand -hex 32",
-      "env_variable": "BOT_BRIDGE_SECRET",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|min:8"
-    },
-    {
-      "name": "Bridge Port",
-      "description": "Port for the dashboard bridge. Leave 0 to use the port Pterodactyl allocated (SERVER_PORT) - the only port reachable from outside this container. Set a fixed number only if you assigned an extra allocation to this server.",
-      "env_variable": "BOT_HTTP_PORT",
-      "default_value": "0",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|integer|between:0,65535"
-    },
-    {
-      "name": "Search Source",
-      "description": "ytmsearch (default), ytsearch, scsearch. Change to scsearch if YouTube blocks the node.",
-      "env_variable": "DEFAULT_SEARCH_SOURCE",
-      "default_value": "ytmsearch",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|max:32"
-    },
-    {
-      "name": "Max Queue Size",
-      "description": "Hard cap on tracks per session.",
-      "env_variable": "MAX_QUEUE_SIZE",
-      "default_value": "500",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|integer|min:1"
-    },
-    {
-      "name": "Max Upload MB",
-      "description": "Largest audio file accepted by /play attachments.",
-      "env_variable": "MAX_UPLOAD_MB",
-      "default_value": "25",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|numeric|min:1"
-    },
-    {
-      "name": "Log Level",
-      "description": "fatal | error | warn | info | debug",
-      "env_variable": "LOG_LEVEL",
-      "default_value": "info",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|in:fatal,error,warn,info,debug,trace,silent"
-    },
-    {
-      "name": "Node Environment",
-      "description": "Keep on production.",
-      "env_variable": "NODE_ENV",
-      "default_value": "production",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|in:production,development,test"
-    }
-  ]
+    "variables": [
+        {
+            "name": "Git Repository",
+            "description": "Repository to clone during install. Replace with your own fork if you customised MELO. Must be publicly cloneable.",
+            "env_variable": "GIT_REPO",
+            "default_value": "https://github.com/mayamaya24982-boop/V2-MELO.git",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:255"
+        },
+        {
+            "name": "Git Branch",
+            "description": "Branch to clone.",
+            "env_variable": "GIT_BRANCH",
+            "default_value": "main",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:100"
+        },
+        {
+            "name": "Discord Bot Token",
+            "description": "Developer Portal \u2192 Bot \u2192 Reset Token.",
+            "env_variable": "DISCORD_TOKEN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string"
+        },
+        {
+            "name": "Discord Client ID",
+            "description": "Application ID from the Developer Portal.",
+            "env_variable": "DISCORD_CLIENT_ID",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string"
+        },
+        {
+            "name": "Discord Client Secret",
+            "description": "OAuth2 client secret \u2014 only needed if the dashboard runs; the bot ignores it.",
+            "env_variable": "DISCORD_CLIENT_SECRET",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string"
+        },
+        {
+            "name": "Dev Guild ID (leave empty for production)",
+            "description": "Leave EMPTY in production. Global commands are inherited by every server the bot is in. Setting this ALSO registers the commands in ONE guild instantly, which is only useful while testing: commands put here exist only in that guild and can go stale. Symptoms of a stale value: /play works in one server but is missing everywhere else.",
+            "env_variable": "DISCORD_DEV_GUILD_ID",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string"
+        },
+        {
+            "name": "Owner IDs",
+            "description": "Comma separated user IDs allowed to use operator commands.",
+            "env_variable": "DISCORD_OWNER_IDS",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string"
+        },
+        {
+            "name": "Database URL",
+            "description": "Postgres connection string. Must be reachable from this container (use the DB host's IP, not localhost).",
+            "env_variable": "DATABASE_URL",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string"
+        },
+        {
+            "name": "Database SSL",
+            "description": "true for most managed providers (Neon, Supabase, Railway public).",
+            "env_variable": "DATABASE_SSL",
+            "default_value": "false",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:true,false"
+        },
+        {
+            "name": "Lavalink Host",
+            "description": "Hostname or IP of your Lavalink server. NOT localhost \u2014 Pterodactyl isolates servers in separate containers.",
+            "env_variable": "LAVALINK_HOST",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string"
+        },
+        {
+            "name": "Lavalink Port",
+            "description": "Port Lavalink listens on.",
+            "env_variable": "LAVALINK_PORT",
+            "default_value": "2333",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:1,65535"
+        },
+        {
+            "name": "Lavalink Password",
+            "description": "Must match the password in Lavalink's application.yml.",
+            "env_variable": "LAVALINK_PASSWORD",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string"
+        },
+        {
+            "name": "Lavalink Secure",
+            "description": "true only if Lavalink is behind TLS.",
+            "env_variable": "LAVALINK_SECURE",
+            "default_value": "false",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:true,false"
+        },
+        {
+            "name": "Public URL",
+            "description": "Public HTTPS URL of the dashboard. Used for links in embeds and the OAuth redirect.",
+            "env_variable": "PUBLIC_URL",
+            "default_value": "https://example.com",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:255"
+        },
+        {
+            "name": "Session Secret",
+            "description": "32+ random characters. Generate with: openssl rand -base64 48",
+            "env_variable": "SESSION_SECRET",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|min:24"
+        },
+        {
+            "name": "Encryption Key",
+            "description": "Encrypts user secrets at rest. Generate with: openssl rand -hex 32",
+            "env_variable": "ENCRYPTION_KEY",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|min:16"
+        },
+        {
+            "name": "Bridge Secret",
+            "description": "Shared HMAC secret between bot and dashboard. Generate with: openssl rand -hex 32",
+            "env_variable": "BOT_BRIDGE_SECRET",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|min:8"
+        },
+        {
+            "name": "Bridge Port",
+            "description": "Port for the dashboard bridge. Leave 0 to use the port Pterodactyl allocated (SERVER_PORT) - the only port reachable from outside this container. Set a fixed number only if you assigned an extra allocation to this server.",
+            "env_variable": "BOT_HTTP_PORT",
+            "default_value": "0",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|between:0,65535"
+        },
+        {
+            "name": "Search Source",
+            "description": "ytmsearch (default), ytsearch, scsearch. Change to scsearch if YouTube blocks the node.",
+            "env_variable": "DEFAULT_SEARCH_SOURCE",
+            "default_value": "ytmsearch",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:32"
+        },
+        {
+            "name": "Max Queue Size",
+            "description": "Hard cap on tracks per session.",
+            "env_variable": "MAX_QUEUE_SIZE",
+            "default_value": "500",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|integer|min:1"
+        },
+        {
+            "name": "Max Upload MB",
+            "description": "Largest audio file accepted by /play attachments.",
+            "env_variable": "MAX_UPLOAD_MB",
+            "default_value": "25",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|numeric|min:1"
+        },
+        {
+            "name": "Log Level",
+            "description": "fatal | error | warn | info | debug",
+            "env_variable": "LOG_LEVEL",
+            "default_value": "info",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:fatal,error,warn,info,debug,trace,silent"
+        },
+        {
+            "name": "Node Environment",
+            "description": "Keep on production.",
+            "env_variable": "NODE_ENV",
+            "default_value": "production",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:production,development,test"
+        }
+    ]
 }

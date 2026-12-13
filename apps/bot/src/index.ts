@@ -50,7 +50,28 @@ async function main(): Promise<void> {
     const result = await db.migrate(migrationsDir, (msg) => log.info(msg));
     log.info({ applied: result.appliedNow, pending: result.pending.length }, 'database ready');
   } catch (error) {
-    log.error({ err: (error as Error).message }, 'database migration failed — continuing with degraded features');
+    // A migration failure used to log `{"err":"Invalid URL"}` and carry on, which
+    // is both unactionable and misleading: the bot reports "ready" while every
+    // database-backed feature is dead. Say what broke, where to fix it, and make
+    // the degraded state explicit.
+    const message = (error as Error).message;
+    log.error(
+      {
+        err: message,
+        hint: /invalid url/i.test(message)
+          ? 'DATABASE_URL cannot be parsed — check the port is a single number (e.g. :5432) and not duplicated.'
+          : /ENOTFOUND|EAI_AGAIN/i.test(message)
+            ? 'The database hostname does not resolve from this server. Check DNS and that the host is public.'
+            : /ECONNREFUSED/i.test(message)
+              ? 'The host resolved but refused the connection. Check the port and that Postgres allows remote connections.'
+              : /password authentication failed|SASL|28P01/i.test(message)
+                ? 'The credentials were rejected. Re-copy DATABASE_URL, percent-encoding any special characters in the password.'
+                : /timeout|ETIMEDOUT/i.test(message)
+                  ? 'The connection timed out. The host is likely firewalled from this node.'
+                  : undefined
+      },
+      'DATABASE UNAVAILABLE — the bot will start, but favourites, playlists, history and settings will not work until DATABASE_URL is fixed'
+    );
   }
 
   // ── Discord ────────────────────────────────────────────────────────────
@@ -116,6 +137,7 @@ async function main(): Promise<void> {
     log: getLogger('commands'),
     config: {
       defaultSearchSource: config.env.DEFAULT_SEARCH_SOURCE,
+      applicationId: config.env.DISCORD_CLIENT_ID,
       maxUploadBytes: config.maxUploadBytes,
       ownerIds: config.ownerIds,
       publicUrl: config.env.PUBLIC_URL,
@@ -150,7 +172,16 @@ async function main(): Promise<void> {
     }
   });
 
-  registerEvents({ client, gateway, ctx, controller: ctx.controller });
+  registerEvents({
+    client,
+    gateway,
+    ctx,
+    controller: ctx.controller,
+    // The client's REST instance is already authenticated and rate-limit aware,
+    // so command sync reuses it instead of building a second REST client.
+    rest: client.rest as unknown as import('./services/command-sync.js').CommandRest,
+    devGuildId: config.env.DISCORD_DEV_GUILD_ID
+  });
 
   // keep voice channel status in sync with the real player state
   const statusTicker = setInterval(async () => {

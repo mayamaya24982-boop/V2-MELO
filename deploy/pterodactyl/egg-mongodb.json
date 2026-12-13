@@ -1,0 +1,41 @@
+{
+    "_comment": "MongoDB egg. Two details are deliberate and load-bearing. (1) mongod runs in the FOREGROUND: with --fork, bash stays PID 1 and the eval'd shell has already exited, so a stop command written to stdin goes nowhere. (2) config.stop is \"^TERM\", not \"SIGTERM\": EggConfigurationService::convertStopToNewFormat() only produces a real k8s-style signal when the string starts with a caret, otherwise it falls through to type=command and Wings writes the word \"SIGTERM\" into stdin. mongod then receives SIGTERM from Docker's kill and shuts down cleanly.",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "name": "MongoDB",
+    "author": "melo@localhost",
+    "description": "MongoDB for hosting on Pterodactyl. Data lives in /home/container/mongodb, so it survives a reinstall; deleting the server deletes it. Set MONGO_PASSWORD before the first start.",
+    "features": null,
+    "docker_images": {
+        "MongoDB 8": "ghcr.io/pterodactyl/yolks:mongodb_8",
+        "MongoDB 7": "ghcr.io/pterodactyl/yolks:mongodb_7"
+    },
+    "file_denylist": [],
+    "startup": "mongod --dbpath /home/container/mongodb --bind_ip 0.0.0.0 --port {{SERVER_PORT}} --auth",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"waiting for connections\"}",
+        "logs": "{}",
+        "stop": "^TERM"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/ash\nset -e\n\n# Runs on first install and on a manual reinstall. It deletes nothing: the panel\n# only re-runs this script, so /home/container/mongodb (all your data) is left\n# exactly as it was.\nmkdir -p /mnt/server/mongodb\n\necho \"install finished\"",
+            "container": "ghcr.io/pterodactyl/installers:alpine",
+            "entrypoint": "ash"
+        }
+    },
+    "variables": [
+        {
+            "name": "MongoDB Password",
+            "description": "Set before the first start, then use it when creating the admin user with mongosh. --auth does not read this value; keep it in your project's .env as MONGODB_PASSWORD.",
+            "env_variable": "MONGO_PASSWORD",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": false,
+            "rules": "required|string|min:8"
+        }
+    ]
+}

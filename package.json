@@ -2,7 +2,7 @@
   "name": "melo",
   "version": "1.0.0",
   "private": true,
-  "description": "MELO — Your Music. Your Space. Your Sound. A premium Discord music platform.",
+  "description": "MELO \u2014 Your Music. Your Space. Your Sound. A premium Discord music platform.",
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
@@ -28,7 +28,8 @@
     "db:status": "npm run db:status --workspace @melo/bot",
     "register:commands": "npm run register:commands --workspace @melo/bot",
     "lint": "tsc -b apps/bot packages/shared packages/db --pretty false",
-    "validate:eggs": "node deploy/pterodactyl/validate-eggs.mjs"
+    "validate:eggs": "node deploy/pterodactyl/validate-eggs.mjs",
+    "commands:inspect": "npm run commands:inspect --workspace @melo/bot"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
