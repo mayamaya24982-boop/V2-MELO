@@ -7,4 +7,5 @@ export * from './protocol.js';
 export * from './types/track.js';
 export * from './types/domain.js';
 export * from './utils/format.js';
+export * from './utils/env.js';
 export * from './utils/lyrics.js';

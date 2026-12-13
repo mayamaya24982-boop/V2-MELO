@@ -11,6 +11,29 @@ import type { Logger } from '../utils/logger.js';
 export class DatabaseCollector implements Collector {
   private readonly autoplayHistory = new Map<string, Array<{ title: string; author: string }>>();
 
+  /**
+   * The database is either up or down; retrying every save and logging each
+   * time produced a steady stream of bare `Invalid URL` lines. Report the
+   * first failure and stay quiet until persistence works again.
+   */
+  private persistenceFailing = false;
+
+  /** Single place that decides whether a persistence failure is worth logging. */
+  private reportPersistFailure(error: unknown, action: string): void {
+    if (this.persistenceFailing) return;
+    this.persistenceFailing = true;
+    const message = (error as Error).message;
+    this.log.warn(
+      {
+        err: message,
+        hint: /invalid url/i.test(message)
+          ? 'DATABASE_URL cannot be parsed. Sessions, favourites, playlists and history are not being saved. Fix the variable and restart.'
+          : 'Persistence is unavailable. Playback continues in memory only.'
+      },
+      `${action} failed (further persistence failures are not logged)`
+    );
+  }
+
   constructor(
     private readonly db: MeloDatabase,
     private readonly gateway: AudioGateway,
@@ -45,7 +68,12 @@ export class DatabaseCollector implements Collector {
       await this.db.sessions.clear(guildId).catch(() => undefined);
       return;
     }
-    await this.db.sessions.save(guildId, state).catch((error) => this.log.warn({ err: (error as Error).message }, 'failed to save session'));
+    try {
+      await this.db.sessions.save(guildId, state);
+      this.persistenceFailing = false;
+    } catch (error) {
+      this.reportPersistFailure(error, 'session save');
+    }
   }
 
   async loadSession(guildId: string): Promise<SessionPersistState | null> {

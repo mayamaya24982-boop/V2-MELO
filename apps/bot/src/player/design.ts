@@ -108,9 +108,18 @@ export function stateChips(snapshot: PlayerSnapshot, emoji: EmojiManager): strin
   return chips.length ? chips.join('  ·  ') : '';
 }
 
+/**
+ * Who asked for this track.
+ *
+ * `requester` is round-tripped through Lavalink `userData` as plain JSON, so at
+ * runtime it can be an object missing `username` even though the type says
+ * otherwise — that threw `Cannot read properties of undefined` and killed
+ * `/nowplaying`. Treat a missing or blank name as AutoPlay.
+ */
 export function requesterName(track: NormalizedTrack): string {
-  if (!track.requester) return 'AutoPlay';
-  return escapeMarkdown(track.requester.username);
+  const name = track.requester?.username;
+  if (typeof name !== 'string' || name.trim() === '') return 'AutoPlay';
+  return escapeMarkdown(name);
 }
 
 /** Anything a container can hold. */
