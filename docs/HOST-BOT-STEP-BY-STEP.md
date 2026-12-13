@@ -249,8 +249,51 @@ Two things worth knowing:
   global commands automatically — there is no per-server registration and no
   command to run. The console logs `joined new guild …` with the guild ID.
 
-If `/play` still does not appear after an hour, run the manual sync once and
-read the error it prints:
+If `/play` still does not appear after an hour, run the diagnostic. It only
+reads — it never registers or deletes anything — and it tells you which of the
+five causes you actually have:
+
+```bash
+npm run commands:inspect
+```
+
+Expected output when everything is correct:
+
+```
+── identity ─────────────────────────────────────────────
+  token belongs to application : 123456789012345678
+  DISCORD_CLIENT_ID is         : 123456789012345678
+  ✓ they match
+
+── global commands (these are what every server inherits) ─
+  registered globally: 37
+  in code: 37
+  ✓ Discord matches the code exactly
+
+  ✓ DISCORD_DEV_GUILD_ID is empty — global registration only, which is correct for production.
+```
+
+Reading the result:
+
+| What it says | What it means | Fix |
+| --- | --- | --- |
+| `registered globally: 0` | never registered | restart the bot, look for `slash commands synchronised` |
+| `missing from Discord` > 0 | code has commands Discord does not | restart, or `npm run register:commands` |
+| `MISMATCH` on the two ids | token and `DISCORD_CLIENT_ID` are different applications | set `DISCORD_CLIENT_ID` to the token's id |
+| `DISCORD_DEV_GUILD_ID is set to …` | commands were only registered in **one** server | **clear that variable and restart** |
+| everything ✓ but `/play` absent | Discord's own cache | wait up to 1 h; re-inviting does **not** help |
+| `Could not reach the Discord API` | network, not auth | check outbound HTTPS/443 from the node |
+
+> **The dev-guild trap.** `DISCORD_DEV_GUILD_ID` publishes commands to **one**
+> server for instant testing. While it is set, every other server gets nothing
+> from it, which looks exactly like "the bot works but commands are missing".
+> Leave it **empty** in production. This is the single most common cause.
+
+> You cannot type this into the Pterodactyl **Console** — that writes to the
+> running bot's stdin, not a shell. Use a **scheduled task**, or SSH into the node
+> and run it inside the container.
+
+If all else fails, run the manual sync once and read the error it prints:
 
 > **Console** tab → type `npm run register:commands` → Enter.
 
