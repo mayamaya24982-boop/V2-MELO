@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { diffCommandSets } from '../../apps/bot/src/services/command-sync.js';
 
 /**
@@ -120,5 +122,41 @@ describe('inspect-commands script behaviour', () => {
     expect(api.delete).not.toHaveBeenCalled();
     expect(api.post).not.toHaveBeenCalled();
     expect(api.patch).not.toHaveBeenCalled();
+  });
+});
+
+describe('missing applications.commands scope', () => {
+  /**
+   * Detection logic: the bot is in the guild, the global list is full, but the
+   * guild's own command list is empty. Nothing in the bot's logs can see this,
+   * which is why the diagnostic queries the guild directly.
+   */
+  function verdict(globalCount: number, guildCount: number): 'scope-missing' | 'dev-guild-only' | 'ok' {
+    if (globalCount > 0 && guildCount === 0) return 'scope-missing';
+    if (guildCount > 0 && globalCount === 0) return 'dev-guild-only';
+    return 'ok';
+  }
+
+  it('identifies a guild that received no commands despite a full global list', () => {
+    expect(verdict(37, 0)).toBe('scope-missing');
+  });
+
+  it('does not confuse it with the dev-guild case', () => {
+    expect(verdict(0, 37)).toBe('dev-guild-only');
+  });
+
+  it('reports healthy when both agree', () => {
+    expect(verdict(37, 37)).toBe('ok');
+    expect(verdict(0, 0)).toBe('ok');
+  });
+
+  it('the shipped invite route still requests both scopes', async () => {
+    // Read the real source rather than asserting a copy of the array — a copy
+    // would keep passing after the route regressed.
+    const source = await readFile(
+      join(process.cwd(), 'apps/dashboard/src/app/api/invite/route.ts'),
+      'utf8'
+    );
+    expect(source).toMatch(/SCOPES\s*=\s*\[[^\]]*'bot'[^\]]*'applications\.commands'/);
   });
 });

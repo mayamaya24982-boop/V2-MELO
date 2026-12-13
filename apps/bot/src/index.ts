@@ -137,6 +137,7 @@ async function main(): Promise<void> {
     log: getLogger('commands'),
     config: {
       defaultSearchSource: config.env.DEFAULT_SEARCH_SOURCE,
+      applicationId: config.env.DISCORD_CLIENT_ID,
       maxUploadBytes: config.maxUploadBytes,
       ownerIds: config.ownerIds,
       publicUrl: config.env.PUBLIC_URL,

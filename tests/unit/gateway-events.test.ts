@@ -64,7 +64,7 @@ function buildDeps(overrides: Partial<EventDeps> = {}): EventDeps {
     ctx: {
       db,
       log: silentLog,
-      config: { version: 'test', publicUrl: 'https://example.test' },
+      config: { version: 'test', publicUrl: 'https://example.test', applicationId: '' },
       engine: { subscribe: () => undefined }
     } as never,
     ...overrides
@@ -248,5 +248,95 @@ describe('ClientReady — command synchronisation on boot', () => {
       expect.objectContaining({ err: expect.stringContaining('401') }),
       expect.stringContaining('synchronisation failed')
     );
+  });
+});
+
+describe('ClientReady — DISCORD_CLIENT_ID mismatch', () => {
+  /** Ready client whose token belongs to a DIFFERENT application than the env var. */
+  function readyAs(appId: string) {
+    return {
+      user: { id: appId, tag: `MELO#${appId.slice(-4)}`, setPresence: () => undefined },
+      guilds: { cache: new Map() }
+    };
+  }
+
+  it('warns when the token belongs to a different application than DISCORD_CLIENT_ID', async () => {
+    const rest = { get: async () => [], put: async () => [], delete: async () => ({}) };
+    client = fakeClient();
+    registerEvents({
+      client: client as never,
+      gateway: { manager: { on: () => undefined }, init: () => undefined } as never,
+      ctx: {
+        db,
+        log: silentLog,
+        config: { version: 't', publicUrl: 'https://e.test', applicationId: '999999999999999999' },
+        engine: { subscribe: () => undefined }
+      } as never
+    } as EventDeps);
+
+    await client.emit(Events.ClientReady, readyAs('111111111111111111'));
+
+    // The warning must name the id the token really belongs to, because that is
+    // the application whose commands Discord actually holds.
+    expect((silentLog as unknown as { warn: ReturnType<typeof vi.fn> }).warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tokenBelongsTo: '111111111111111111',
+        DISCORD_CLIENT_ID: '999999999999999999'
+      }),
+      expect.stringContaining('does not match the bot token')
+    );
+  });
+
+  it('registers commands to the TOKEN application, never the configured id', async () => {
+    const calls: string[] = [];
+    const rest = {
+      get: async (route: string) => {
+        calls.push(route);
+        return [];
+      },
+      put: async (route: string) => {
+        calls.push(route);
+        return [];
+      },
+      delete: async () => ({})
+    };
+    client = fakeClient();
+    registerEvents({
+      client: client as never,
+      gateway: { manager: { on: () => undefined }, init: () => undefined } as never,
+      ctx: {
+        db,
+        log: silentLog,
+        config: { version: 't', publicUrl: 'https://e.test', applicationId: '999999999999999999' },
+        engine: { subscribe: () => undefined }
+      } as never,
+      rest: rest as never
+    } as EventDeps);
+
+    await client.emit(Events.ClientReady, readyAs('111111111111111111'));
+
+    // A stale DISCORD_CLIENT_ID must not be able to register to the wrong app.
+    expect(calls[0]).toBe('/applications/111111111111111111/commands');
+    expect(calls.some((c) => c.includes('999999999999999999'))).toBe(false);
+  });
+
+  it('stays quiet when they match', async () => {
+    const rest = { get: async () => [], put: async () => [], delete: async () => ({}) };
+    client = fakeClient();
+    const warn = vi.fn();
+    registerEvents({
+      client: client as never,
+      gateway: { manager: { on: () => undefined }, init: () => undefined } as never,
+      ctx: {
+        db,
+        log: { info: vi.fn(), warn, error: vi.fn(), debug: vi.fn() },
+        config: { version: 't', publicUrl: 'https://e.test', applicationId: '111111111111111111' },
+        engine: { subscribe: () => undefined }
+      } as never,
+      rest: rest as never
+    } as EventDeps);
+
+    await client.emit(Events.ClientReady, readyAs('111111111111111111'));
+    expect(warn).not.toHaveBeenCalled();
   });
 });

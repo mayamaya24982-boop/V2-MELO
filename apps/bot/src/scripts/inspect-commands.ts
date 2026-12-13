@@ -117,6 +117,33 @@ async function main(): Promise<void> {
     console.log('  ✗ could not list servers:', (error as Error).message);
   }
 
+  // A guild can hold the bot while lacking the applications.commands grant. In
+  // that state the per-guild command list is empty even though the global list is
+  // populated, and nothing in the bot's own logs can see it.
+  try {
+    const guilds = (await rest.get(Routes.userGuilds())) as Array<{ id: string; name: string }>;
+    for (const guild of guilds) {
+      const guildCommands = (await rest
+        .get(Routes.applicationGuildCommands(tokenAppId!, guild.id))
+        .catch(() => null)) as Array<Record<string, unknown>> | null;
+      if (guildCommands === null) continue;
+      console.log(`\n── ${guild.name} ────────────────────────────────`);
+      console.log(`  commands available in this server: ${guildCommands.length}`);
+      if (global.length > 0 && guildCommands.length === 0) {
+        console.log('  ✗ The global list has commands but this server sees none.');
+        console.log('    This is the classic missing-OAuth2-scope symptom: the bot was');
+        console.log('    invited with scope=bot but WITHOUT applications.commands.');
+        console.log('    Fix: re-invite with BOTH scopes ticked — the URL must contain');
+        console.log('         scope=bot%20applications.commands');
+        console.log('    You do not need to remove or reinstall the bot.');
+      } else if (guildCommands.length > 0 && global.length === 0) {
+        console.log('  ! This server has commands but the global list is empty — dev-guild only.');
+      }
+    }
+  } catch {
+    // Guild listing already reported above; this block is best-effort.
+  }
+
   console.log('\n── how to read this ─────────────────────────────────────');
   console.log('  registered globally: 0        → never registered. Restart the bot and check the console line');
   console.log('                                  "slash commands synchronised".');

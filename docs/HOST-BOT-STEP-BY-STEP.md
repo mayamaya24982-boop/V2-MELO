@@ -36,12 +36,32 @@ which comes after the bot is online — see [Step 8](#step-8--music-lavalink).
 3. **General Information** → copy **Application ID**. This is `DISCORD_CLIENT_ID`.
 4. **Bot** tab → enable **Message Content Intent** (required for chat commands).
 5. **OAuth2 → URL Generator**:
-   - Scopes: `bot`, `applications.commands`
+   - Scopes: **`bot`** and **`applications.commands`** — *both*, ticked together
    - Bot permissions: `View Channels`, `Send Messages`, `Embed Links`,
      `Read Message History`, `Connect`, `Speak`, `Use External Emojis`
    - Open the generated URL and add the bot to your server.
 
 Keep the token, the application ID, and the invite URL somewhere handy.
+
+> ### `applications.commands` is not optional — this is the #1 cause of "no slash commands"
+>
+> A URL built with only `scope=bot` adds the bot to your server but **never
+> grants it permission to publish commands there**. The bot runs, logs in, looks
+> perfectly healthy, and `/play` does not exist. Nothing in the bot's logs can
+> detect this, because the bot itself is fine.
+>
+> Check your invite URL. It must contain:
+>
+> ```
+> scope=bot%20applications.commands
+> ```
+>
+> If it says only `scope=bot`, **re-invite the bot with both scopes ticked**. The
+> same server, same token, same bot — only the authorisation is repaired. You do
+> not need to remove the bot first, and you do not need to reinstall anything.
+>
+> Symptom that confirms it: the server's command list shows **another**
+> application's commands but not MELO's.
 
 ---
 

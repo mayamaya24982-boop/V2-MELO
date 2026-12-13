@@ -51,7 +51,27 @@ export function registerEvents({ client, gateway, ctx, controller, rest, devGuil
   }
 
   client.once(Events.ClientReady, async (readyClient) => {
-    log.info({ user: readyClient.user.tag, guilds: readyClient.guilds.cache.size }, 'MELO is ready');
+    const appId = readyClient.user.id;
+    log.info({ user: readyClient.user.tag, applicationId: appId, guilds: readyClient.guilds.cache.size }, 'MELO is ready');
+
+    // The token alone decides which application logs in and which application's
+    // commands are registered, so a stale DISCORD_CLIENT_ID cannot break the bot
+    // — but it CAN send you to the wrong Developer Portal page, where you would
+    // register someone else's commands and then wonder why yours are missing.
+    const configuredId = ctx.config.applicationId;
+    if (configuredId && configuredId !== appId) {
+      log.warn(
+        {
+          tokenBelongsTo: appId,
+          DISCORD_CLIENT_ID: configuredId,
+          developerPortal: `https://discord.com/developers/applications/${appId}/commands`
+        },
+        'DISCORD_CLIENT_ID does not match the bot token. The bot and its commands belong to the token\'s application; ' +
+          'fix DISCORD_CLIENT_ID before using the manual register script, the dashboard invite link, or the Developer Portal.'
+      );
+    } else if (configuredId) {
+      log.info({ applicationId: appId }, 'DISCORD_CLIENT_ID matches the bot token');
+    }
     gateway.init(readyClient.user.id);
     readyClient.user.setPresence({
       status: 'online',
