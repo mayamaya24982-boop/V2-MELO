@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import nextEnv from '@next/env';
 import { createHmac } from 'node:crypto';
 import next from 'next';
@@ -18,16 +20,24 @@ import pg from 'pg';
  * only subscribe to guilds the user actually belongs to.
  */
 
+// Resolve the app directory from this file, not process.cwd().
+// Pterodactyl (and any `node apps/dashboard/server.js` invocation from a repo
+// root) starts the process with a different cwd, and Next would then look for
+// `.next` in the wrong place and refuse to boot.
+const appDir = dirname(fileURLToPath(import.meta.url));
+
 // Next reads .env / .env.local itself, but this file owns the WebSocket auth
 // path, so it must load the same files *before* reading SESSION_SECRET or the
 // socket would reject every valid session in a .env-only deployment.
-nextEnv.loadEnvConfig(process.cwd(), process.env.NODE_ENV !== 'production');
+nextEnv.loadEnvConfig(appDir, process.env.NODE_ENV !== 'production');
 
 const dev = process.env.NODE_ENV !== 'production';
-const port = Number(process.env.PORT ?? 3000);
+// Pterodactyl (and most PaaS) allocate a port and expose it as SERVER_PORT.
+// Honour PORT for conventional hosts, then SERVER_PORT, then fall back to 3000.
+const port = Number(process.env.PORT ?? process.env.SERVER_PORT ?? 3000);
 const hostname = '0.0.0.0';
 
-const app = next({ dev, hostname, port });
+const app = next({ dev, hostname, port, dir: appDir });
 const handle = app.getRequestHandler();
 
 const SESSION_SECRET = process.env.SESSION_SECRET ?? '';

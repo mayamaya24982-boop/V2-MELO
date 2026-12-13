@@ -1,0 +1,97 @@
+# ═══════════════════════════════════════════════════════════════════
+# MELO — Lavalink 4.3 configuration for Pterodactyl
+#
+# Drop this file next to Lavalink.jar and put plugins in ./plugins.
+# The password MUST match LAVALINK_PASSWORD in the bot's variables.
+#
+# Pterodactyl note: P_SERVER_PORT is injected by the egg. If the egg does
+# not set it, replace ${P_SERVER_PORT} with your allocated port (2333).
+# ═══════════════════════════════════════════════════════════════════
+
+server:
+  port: ${P_SERVER_PORT}
+  # Lavalink must be reachable by the bot. On Pterodactyl each server is its
+  # own container, so you cannot use 127.0.0.1 across servers.
+  address: 0.0.0.0
+
+lavalink:
+  plugins:
+    # Required for the plugin system — add your jars to ./plugins
+    - dependency: "dev.arbjerg.lavalink:plugin-youtube:1.18.2"
+      repository: "https://maven.lavalink.dev/releases"
+    # Optional: Spotify/Apple Music metadata (set SPOTIFY_* in the bot, and
+    # the matching client id/secret under plugins.lavasrc below)
+    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
+      repository: "https://maven.lavalink.dev/releases"
+  server:
+    password: "${LAVALINK_PASSWORD}"
+    sources:
+      # ytsearch / ytmsearch — required for MELO's DEFAULT_SEARCH_SOURCE
+      youtube: true
+      # Bandcamp + SoundCloud sound natively in nothing else; keep them on
+      bandcamp: true
+      soundcloud: true
+      twitch: false
+      vimeo: false
+      http: true
+      local: false
+    bufferDurationMs: 400
+    frameBufferDurationMs: 5000
+    opusEncodingQuality: 10
+    resamplingQuality: LOW
+    trackStuckThresholdMs: 10000
+    useSeekGhosting: true
+    youtubePlaylistLoadLimit: 6
+    playerUpdateInterval: 5
+    youtubeSearchEnabled: true
+    soundcloudSearchEnabled: true
+    gc-warnings: true
+
+plugins:
+  youtube:
+    # Pterodactyl containers cannot run a browser, so use the remote clients
+    # only. If you see "Sign in to confirm you're not a bot", either enable a
+    # poToken/visitorData or switch DEFAULT_SEARCH_SOURCE to scsearch.
+    clients:
+      - MUSIC
+      - ANDROID_VR
+      - WEB
+      - WEBEMBEDDED
+    enabled: true
+
+  lavasrc:
+    providers:
+      # MELO only needs metadata resolution here, not streaming.
+      - "ytmsearch:\"%ISRC%\""
+      - "ytmsearch:\"%TRACK%\" %ARTIST%"
+      - "ytsearch:\"%TRACK%\" %ARTIST%"
+    sources:
+      spotify: ${LAVASRC_SPOTIFY:-false}
+      applemusic: false
+      deezer: false
+      yandexmusic: false
+      flowerytts: false
+      youtube: true
+    spotify:
+      clientId: "${SPOTIFY_CLIENT_ID}"
+      clientSecret: "${SPOTIFY_CLIENT_SECRET}"
+      countryCode: "US"
+      playlistLoadLimit: 6
+      albumLoadLimit: 6
+
+metrics:
+  prometheus:
+    enabled: false
+    endpoint: /metrics
+
+logging:
+  file:
+    path: ./logs/
+  level:
+    root: INFO
+    lavalink: INFO
+
+  logback:
+    rollingpolicy:
+      max-file-size: 1GB
+      max-history: 30

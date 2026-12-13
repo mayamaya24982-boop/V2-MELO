@@ -36,3 +36,6 @@ database (`DATABASE_URL`); PGlite works for tests and local development.
 * [`docs/DESIGN.md`](docs/DESIGN.md) — how the MELO visual language is built
   inside Discord (Components V2 cards, artwork, typography, motion, and the
   honesty rules for effects, latency and premium).
+* [`docs/DEPLOY-PTERODACTYL.md`](docs/DEPLOY-PTERODACTYL.md) — hosting on
+  Pterodactyl: importable eggs in `deploy/pterodactyl/`, Lavalink config,
+  per-server networking, and the crash-loop gotchas.

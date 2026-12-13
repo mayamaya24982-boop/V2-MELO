@@ -1,0 +1,159 @@
+{
+  "_comment": "MELO dashboard egg for Pterodactyl 1.x. Next.js production server. Needs the bot's bridge reachable (BOT_INTERNAL_URL) and the same Postgres.",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-13T00:00:00+00:00",
+  "name": "MELO Dashboard",
+  "author": "melo@localhost",
+  "description": "MELO companion dashboard (Next.js, standalone server). Requires the MELO bot's bridge to be reachable and the same Postgres database.",
+  "features": null,
+  "docker_images": {
+    "Node.js 22": "ghcr.io/pterodactyl/yolks:nodejs_debian_22",
+    "Node.js 20": "ghcr.io/pterodactyl/yolks:nodejs_debian_20"
+  },
+  "file_denylist": [],
+  "startup": "NODE_ENV=production node apps/dashboard/server.js",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\": \"Ready on\"}",
+    "logs": "{}",
+    "stop": "^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/ash\nset -e\n\napk add --no-cache git >/dev/null 2>&1 || true\n\ncd /mnt/server\n\nif [ -n \"${GIT_REPO}\" ]; then\n  echo \"Cloning ${GIT_REPO} (branch ${GIT_BRANCH})...\"\n  rm -rf /tmp/melo-src\n  git clone --depth 1 --branch \"${GIT_BRANCH}\" \"${GIT_REPO}\" /tmp/melo-src\n  cp -r /tmp/melo-src/. /mnt/server/\n  rm -rf /tmp/melo-src\nfi\n\nif [ ! -f package.json ]; then\n  echo \"ERROR: no package.json in /mnt/server. Set GIT_REPO or upload the repository.\"\n  exit 1\nfi\n\n# Pterodactyl exposes the allocated port as SERVER_PORT at runtime only, so the\n# Next build must not need it. The custom server reads PORT/SERVER_PORT instead.\necho \"Installing dependencies...\"\nnpm install --include=dev --no-audit --no-fund\n\necho \"Building shared packages...\"\nnpm run build:packages\n\necho \"Building the dashboard (Next.js)...\"\nnpm run build --workspace @melo/dashboard\n\necho \"-----------------------------------------\"\necho \"Install complete. Map your allocated port to 3000\"\necho \"or set SERVER_PORT in the startup variables.\"\necho \"-----------------------------------------\"\n",
+      "container": "ghcr.io/pterodactyl/installers:alpine",
+      "entrypoint": "ash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Git Repository",
+      "description": "Repository to clone during install. Leave empty if you upload files yourself.",
+      "env_variable": "GIT_REPO",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:255"
+    },
+    {
+      "name": "Git Branch",
+      "description": "Branch to clone.",
+      "env_variable": "GIT_BRANCH",
+      "default_value": "main",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:100"
+    },
+    {
+      "name": "Database URL",
+      "description": "Same Postgres as the bot. Not localhost.",
+      "env_variable": "DATABASE_URL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string"
+    },
+    {
+      "name": "Database SSL",
+      "description": "true for most managed providers.",
+      "env_variable": "DATABASE_SSL",
+      "default_value": "false",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false"
+    },
+    {
+      "name": "Discord Client ID",
+      "description": "Application ID \u2014 used for the OAuth2 login.",
+      "env_variable": "DISCORD_CLIENT_ID",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string"
+    },
+    {
+      "name": "Discord Client Secret",
+      "description": "OAuth2 client secret.",
+      "env_variable": "DISCORD_CLIENT_SECRET",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string"
+    },
+    {
+      "name": "Session Secret",
+      "description": "32+ random characters. Generate with: openssl rand -base64 48",
+      "env_variable": "SESSION_SECRET",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|min:24"
+    },
+    {
+      "name": "Encryption Key",
+      "description": "Must match the bot's ENCRYPTION_KEY.",
+      "env_variable": "ENCRYPTION_KEY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|min:16"
+    },
+    {
+      "name": "Bridge Secret",
+      "description": "Must match the bot's BOT_BRIDGE_SECRET exactly.",
+      "env_variable": "BOT_BRIDGE_SECRET",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|min:8"
+    },
+    {
+      "name": "Bot Bridge URL",
+      "description": "Base URL of the bot's bridge, e.g. http://10.0.0.5:8787 \u2014 must be reachable from this container, not localhost.",
+      "env_variable": "BOT_INTERNAL_URL",
+      "default_value": "http://127.0.0.1:8787",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:255"
+    },
+    {
+      "name": "Public URL",
+      "description": "Public HTTPS URL of THIS dashboard. The Discord OAuth redirect must equal <PUBLIC_URL>/api/auth/callback",
+      "env_variable": "PUBLIC_URL",
+      "default_value": "https://example.com",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:255"
+    },
+    {
+      "name": "WebSocket URL",
+      "description": "Optional. Public wss:// URL the browser connects to. Leave empty to auto-detect from PUBLIC_URL.",
+      "env_variable": "NEXT_PUBLIC_WS_URL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:255"
+    },
+    {
+      "name": "Server Port",
+      "description": "Port the dashboard listens on. Pterodactyl allocates a port \u2014 set this to the SAME number, or leave empty to use SERVER_PORT.",
+      "env_variable": "SERVER_PORT",
+      "default_value": "3000",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|between:1,65535"
+    },
+    {
+      "name": "Node Environment",
+      "description": "Keep this on production. Development mode disables the built bundle and is much slower.",
+      "env_variable": "NODE_ENV",
+      "default_value": "production",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:production,development"
+    }
+  ]
+}

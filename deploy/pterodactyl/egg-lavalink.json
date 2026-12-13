@@ -1,0 +1,69 @@
+{
+  "_comment": "Lavalink 4.3 egg for Pterodactyl 1.x. Java 17 image, downloads Lavalink.jar on install. Set the allocated port in application.yml (P_SERVER_PORT) and use the same password as the bot.",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-13T00:00:00+00:00",
+  "name": "Lavalink 4",
+  "author": "melo@localhost",
+  "description": "Lavalink 4.3 audio node for MELO. Java 17 image. Downloads Lavalink.jar during install; plugins are declared in application.yml under lavalink.plugins.",
+  "features": null,
+  "docker_images": {
+    "Java 21": "ghcr.io/pterodactyl/yolks:java_21",
+    "Java 17": "ghcr.io/pterodactyl/yolks:java_17"
+  },
+  "file_denylist": [],
+  "startup": "java -Xms128M -Xmx${MEMORY_LIMIT} -jar Lavalink.jar",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\": \"Started Launcher\"}",
+    "logs": "{}",
+    "stop": "^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/ash\nset -e\n\napk add --no-cache curl jq >/dev/null 2>&1 || true\n\ncd /mnt/server\n\nif [ \"${LAVALINK_VERSION}\" = \"latest\" ]; then\n  LAVALINK_VERSION=$(curl -s https://api.github.com/repos/lavalink-devs/Lavalink/releases/latest | jq -r .tag_name)\nfi\n\necho \"Downloading Lavalink ${LAVALINK_VERSION}...\"\ncurl -fsSL -o Lavalink.jar \\\n  \"https://github.com/lavalink-devs/Lavalink/releases/download/${LAVALINK_VERSION}/Lavalink.jar\"\n\nif [ ! -f application.yml ]; then\n  echo \"No application.yml found — uploading the MELO template.\"\n  cat > application.yml <<'YAML'\nserver:\n  port: ${SERVER_PORT}\n  address: 0.0.0.0\nlavalink:\n  plugins:\n    - dependency: \"dev.arbjerg.lavalink:plugin-youtube:1.18.2\"\n      repository: \"https://maven.lavalink.dev/releases\"\n  server:\n    password: \"${LAVALINK_PASSWORD}\"\n    sources:\n      youtube: true\n      bandcamp: true\n      soundcloud: true\n      http: true\n    bufferDurationMs: 400\n    frameBufferDurationMs: 5000\n    opusEncodingQuality: 10\n    resamplingQuality: LOW\n    trackStuckThresholdMs: 10000\n    useSeekGhosting: true\n    youtubePlaylistLoadLimit: 6\n    playerUpdateInterval: 5\n    gc-warnings: true\nplugins:\n  youtube:\n    clients:\n      - MUSIC\n      - ANDROID_VR\n      - WEB\n      - WEBEMBEDDED\nlogging:\n  file:\n    path: ./logs/\n  level:\n    root: INFO\n    lavalink: INFO\nYAML\nfi\n\necho \"-----------------------------------------\"\necho \"Install complete. Edit application.yml:\"\necho \"  - server.port must equal ${SERVER_PORT} (your allocation)\"\necho \"  - lavalink.server.password must equal the bot's LAVALINK_PASSWORD\"\necho \"-----------------------------------------\"\n",
+      "container": "ghcr.io/pterodactyl/installers:alpine",
+      "entrypoint": "ash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Lavalink Version",
+      "description": "Release tag to download, or 'latest'.",
+      "env_variable": "LAVALINK_VERSION",
+      "default_value": "4.3.0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:32"
+    },
+    {
+      "name": "Memory Limit",
+      "description": "Java -Xmx value, e.g. 512M or 1G. Keep it under the server's memory limit.",
+      "env_variable": "MEMORY_LIMIT",
+      "default_value": "512M",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:16"
+    },
+    {
+      "name": "Lavalink Password",
+      "description": "Used by the install script when generating application.yml. Must match the bot's LAVALINK_PASSWORD.",
+      "env_variable": "LAVALINK_PASSWORD",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|min:8"
+    },
+    {
+      "name": "Server Port",
+      "description": "Pterodactyl injects SERVER_PORT automatically; this value is only used if your egg requires an explicit one.",
+      "env_variable": "SERVER_PORT",
+      "default_value": "2333",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|between:1,65535"
+    }
+  ]
+}
