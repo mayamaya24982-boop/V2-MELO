@@ -39,5 +39,9 @@ database (`DATABASE_URL`); PGlite works for tests and local development.
 * [`docs/HOST-BOT-STEP-BY-STEP.md`](docs/HOST-BOT-STEP-BY-STEP.md) — **start
   here to get the bot online**: Discord app, database, importing the egg,
   install, start, then music.
+* [`docs/PTERODACTYL-GITHUB-DEPLOYMENT-GUIDE.md`](docs/PTERODACTYL-GITHUB-DEPLOYMENT-GUIDE.md)
+  — the general deployment guide: hosting **any** project on Pterodactyl from a
+  GitHub repository (repo layout, secrets, the three transfer methods,
+  dependencies per language, ports, troubleshooting, updates, resources).
 * [`docs/DEPLOY-PTERODACTYL.md`](docs/DEPLOY-PTERODACTYL.md) — the reference:
   every egg variable, per-server networking, updating, and troubleshooting.

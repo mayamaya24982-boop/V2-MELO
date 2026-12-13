@@ -5,7 +5,7 @@ Discord**. Follow it in order.
 
 **Scope:** this guide gets the **bot working**. The dashboard is optional and is
 covered at the end, because the bot does not need it. Music needs Lavalink,
-which comes after the bot is online — see [Step 8](#step-8-music-lavalink).
+which comes after the bot is online — see [Step 8](#step-8--music-lavalink).
 
 ---
 
