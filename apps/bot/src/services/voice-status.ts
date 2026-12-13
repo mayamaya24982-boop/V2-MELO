@@ -1,4 +1,4 @@
-import type { Client } from 'discord.js';
+import { ChannelType, type Client } from 'discord.js';
 import type { PlayerSnapshot } from '@melo/shared';
 import { truncate } from '@melo/shared';
 import type { Logger } from '../utils/logger.js';
@@ -52,16 +52,42 @@ export class VoiceStatusService {
     return this.blocked.has(channelId);
   }
 
+  /**
+   * Write the status.
+   *
+   * discord.js 14 has no channel `setStatus` helper, and the previous guard
+   * (`'setStatus' in channel`) was therefore always false — it could not tell
+   * "wrong channel type" apart from "unknown type", and never blocked. The
+   * type check now uses `ChannelType` explicitly and marks unsupported
+   * channels as blocked, so a stage channel is reported once instead of on
+   * every 20-second tick.
+   *
+   * The request is sent directly: PATCH /channels/:id with `{ status }` is the
+   * documented endpoint and works for voice channels only.
+   */
   private async patch(channelId: string, status: string): Promise<{ ok: boolean; error: string | null }> {
     const channel = this.client.channels.cache.get(channelId);
     if (!channel) return { ok: false, error: 'channel not cached' };
-    if (!('setStatus' in channel)) return { ok: false, error: 'channel type does not support status' };
+
+    if (channel.type !== ChannelType.GuildVoice) {
+      // Stage channels and media channels are not voice channels; Discord
+      // rejects a status on them. They will never succeed, so stop asking.
+      this.blocked.add(channelId);
+      this.log.info(
+        { channelId, type: channel.type },
+        'voice channel does not support a status (only normal voice channels do) — status updates disabled for it'
+      );
+      return { ok: false, error: 'channel type does not support status' };
+    }
+
     try {
-      await (channel as unknown as { setStatus: (value: string) => Promise<unknown> }).setStatus(status);
+      await this.client.rest.patch(`/channels/${channelId}`, { body: { status } });
       return { ok: true, error: null };
     } catch (error) {
       const message = (error as Error).message;
-      if (/Missing Permissions|50013/i.test(message)) this.blocked.add(channelId);
+      // 50013 Missing Permissions / 50001 Missing Access: we will not be able
+      // to set it until permissions change, so stop attempting every tick.
+      if (/Missing Permissions|Missing Access|50013|50001/i.test(message)) this.blocked.add(channelId);
       return { ok: false, error: message };
     }
   }

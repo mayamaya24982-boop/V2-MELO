@@ -57,14 +57,27 @@ export function formatPercent(ratio: number): string {
   return `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%`;
 }
 
-export function truncate(text: string, max: number): string {
-  if (text.length <= max) return text;
-  if (max <= 1) return text.slice(0, max);
-  return `${text.slice(0, max - 1).trimEnd()}…`;
+/** Truncate for display. Missing values become empty text, never a throw. */
+export function truncate(text: string | null | undefined, max: number): string {
+  const value = text === null || text === undefined ? '' : String(text);
+  if (value.length <= max) return value;
+  if (max <= 1) return value.slice(0, max);
+  return `${value.slice(0, max - 1).trimEnd()}…`;
 }
 
-export function escapeMarkdown(text: string): string {
-  return text.replace(/([\\`*_{}[\]()#+\-.!|>~])/g, '\\$1');
+/**
+ * Escape Discord markdown so user-supplied text cannot break formatting.
+ *
+ * Deliberately accepts anything: this guards *display*, so a missing field
+ * must degrade to empty text rather than throw. It used to be typed `string`
+ * and called `.replace` directly, which meant `undefined` — an absent
+ * `requester.username` coming back from Lavalink `userData` — threw
+ * `Cannot read properties of undefined (reading 'replace')` and failed the
+ * whole command.
+ */
+export function escapeMarkdown(text: string | null | undefined): string {
+  if (text === null || text === undefined) return '';
+  return String(text).replace(/([\\`*_{}[\]()#+\-.!|>~])/g, '\\$1');
 }
 
 export function formatNumber(n: number): string {
