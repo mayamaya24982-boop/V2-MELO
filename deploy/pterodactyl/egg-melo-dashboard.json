@@ -10,8 +10,8 @@
   "description": "MELO companion dashboard (Next.js, standalone server). Requires the MELO bot's bridge to be reachable and the same Postgres database.",
   "features": null,
   "docker_images": {
-    "Node.js 22": "ghcr.io/pterodactyl/yolks:nodejs_debian_22",
-    "Node.js 20": "ghcr.io/pterodactyl/yolks:nodejs_debian_20"
+    "Node.js 22": "ghcr.io/pterodactyl/yolks:nodejs_22",
+    "Node.js 20": "ghcr.io/pterodactyl/yolks:nodejs_20_debian"
   },
   "file_denylist": [],
   "startup": "NODE_ENV=production node apps/dashboard/server.js",
@@ -23,20 +23,20 @@
   },
   "scripts": {
     "installation": {
-      "script": "#!/bin/ash\nset -e\n\napk add --no-cache git >/dev/null 2>&1 || true\n\ncd /mnt/server\n\nif [ -n \"${GIT_REPO}\" ]; then\n  echo \"Cloning ${GIT_REPO} (branch ${GIT_BRANCH})...\"\n  rm -rf /tmp/melo-src\n  git clone --depth 1 --branch \"${GIT_BRANCH}\" \"${GIT_REPO}\" /tmp/melo-src\n  cp -r /tmp/melo-src/. /mnt/server/\n  rm -rf /tmp/melo-src\nfi\n\nif [ ! -f package.json ]; then\n  echo \"ERROR: no package.json in /mnt/server. Set GIT_REPO or upload the repository.\"\n  exit 1\nfi\n\n# Pterodactyl exposes the allocated port as SERVER_PORT at runtime only, so the\n# Next build must not need it. The custom server reads PORT/SERVER_PORT instead.\necho \"Installing dependencies...\"\nnpm install --include=dev --no-audit --no-fund\n\necho \"Building shared packages...\"\nnpm run build:packages\n\necho \"Building the dashboard (Next.js)...\"\nnpm run build --workspace @melo/dashboard\n\necho \"-----------------------------------------\"\necho \"Install complete. Map your allocated port to 3000\"\necho \"or set SERVER_PORT in the startup variables.\"\necho \"-----------------------------------------\"\n",
-      "container": "ghcr.io/pterodactyl/installers:alpine",
-      "entrypoint": "ash"
+      "script": "#!/bin/bash\nset -euo pipefail\n\ncd /mnt/server\n\n# ---------------------------------------------------------------------------\n# 1. Fetch the source. Either clone GIT_REPO or use files already uploaded.\n# ---------------------------------------------------------------------------\nif [ -n \"${GIT_REPO:-}\" ]; then\n  echo \"Cloning ${GIT_REPO:-} (branch ${GIT_BRANCH:-})...\"\n  rm -rf /tmp/melo-src\n  git clone --depth 1 --branch \"${GIT_BRANCH:-main}\" \"${GIT_REPO:-}\" /tmp/melo-src\n  cp -a /tmp/melo-src/. /mnt/server/\n  rm -rf /tmp/melo-src\nfi\n\nif [ ! -f package.json ]; then\n  echo \"ERROR: no package.json in /mnt/server.\"\n  echo \"Set the GIT_REPO variable (e.g. https://github.com/you/V2-MELO.git) and reinstall.\"\n  exit 1\nfi\n\n# ---------------------------------------------------------------------------\n# 2. Install every dependency, including dev dependencies (the build needs them).\n# ---------------------------------------------------------------------------\necho \"Installing dependencies (this takes a few minutes)...\"\nif [ -f package-lock.json ]; then\n  npm ci --include=dev --no-audit --no-fund\nelse\n  npm install --include=dev --no-audit --no-fund\nfi\n\n# ---------------------------------------------------------------------------\n# 3. Build the shared packages and the Next.js dashboard.\n# ---------------------------------------------------------------------------\necho \"Building shared packages...\"\nnpm run build:packages\n\necho \"Building the dashboard (Next.js)...\"\nnpm run build --workspace @melo/dashboard\n\nif [ ! -f apps/dashboard/.next/BUILD_ID ]; then\n  echo \"ERROR: apps/dashboard/.next/BUILD_ID is missing - the Next build did not complete.\"\n  exit 1\nfi\n\necho \"-----------------------------------------\"\necho \"Install complete.\"\nPORT_SHOWN=\"${SERVER_PORT:-3000}\"\necho \"The dashboard listens on SERVER_PORT (currently ${PORT_SHOWN}).\"\necho \"  PUBLIC_URL must be the public address of this server.\"\necho \"  NEXT_PUBLIC_* values are baked in at BUILD time - reinstall after changing them.\"\necho \"-----------------------------------------\"\n",
+      "container": "ghcr.io/pterodactyl/yolks:nodejs_22",
+      "entrypoint": "/bin/bash"
     }
   },
   "variables": [
     {
       "name": "Git Repository",
-      "description": "Repository to clone during install. Leave empty if you upload files yourself.",
+      "description": "Repository to clone during install. Replace with your own fork if you customised MELO. Must be publicly cloneable.",
       "env_variable": "GIT_REPO",
-      "default_value": "",
+      "default_value": "https://github.com/mayamaya24982-boop/V2-MELO.git",
       "user_viewable": true,
       "user_editable": true,
-      "rules": "nullable|string|max:255"
+      "rules": "required|string|max:255"
     },
     {
       "name": "Git Branch",
@@ -130,21 +130,12 @@
     },
     {
       "name": "WebSocket URL",
-      "description": "Optional. Public wss:// URL the browser connects to. Leave empty to auto-detect from PUBLIC_URL.",
+      "description": "Build-time only: inlined into the client bundle during install. Change it and reinstall to take effect. Not used by the current UI.",
       "env_variable": "NEXT_PUBLIC_WS_URL",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|max:255"
-    },
-    {
-      "name": "Server Port",
-      "description": "Port the dashboard listens on. Pterodactyl allocates a port \u2014 set this to the SAME number, or leave empty to use SERVER_PORT.",
-      "env_variable": "SERVER_PORT",
-      "default_value": "3000",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|integer|between:1,65535"
     },
     {
       "name": "Node Environment",

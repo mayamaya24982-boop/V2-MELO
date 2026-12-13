@@ -41,6 +41,39 @@ openssl rand -hex 16      # LAVALINK_PASSWORD
 
 Admin → Nests → *Import Egg*, once per file in `deploy/pterodactyl/`.
 
+> **Validate before you import:** `npm run validate:eggs`. It checks the files
+> against the rules the Panel actually enforces (reserved variable names,
+> published Docker tags, install-container tooling, startup placeholders) and is
+> also run by `npm test`.
+
+> **Reserved names.** Pterodactyl refuses any egg variable named
+> `SERVER_MEMORY`, `SERVER_IP`, `SERVER_PORT`, `ENV`, `HOME`, `USER`, `STARTUP`,
+> `SERVER_UUID` or `UUID` (`EggVariable::RESERVED_ENV_NAMES`). These eggs declare
+> none of them — Pterodactyl injects those values itself. If you copy variables
+> from an older egg, delete any `SERVER_PORT` entry or the whole import fails.
+
+### The one variable you must set: `GIT_REPO`
+
+The install script has to get the source from somewhere. Set **`GIT_REPO`** on
+the *Startup* tab before you press Install:
+
+```
+GIT_REPO   = https://github.com/mayamaya24982-boop/V2-MELO.git
+GIT_BRANCH = main
+```
+
+> **Deploying before the deployment branch is merged.** `GIT_BRANCH` defaults to
+> `main`, which is only correct once the Pterodactyl/deployment work is merged
+> into `main`. Until then, set `GIT_BRANCH=arena/4e6d3f38-v2-melo` — deploying
+> `main` gives you a repo **without** `deploy/` and without the dashboard
+> `server.js` fix, so the dashboard would fail with
+> *"Could not find a production build"*.
+
+If it is empty and you have not uploaded the repository yourself, install fails
+immediately with `ERROR: no package.json in /mnt/server` — the server never
+boots, which looks like "the egg is broken". Use a **public** repo URL (or a URL
+with a token) so the container can clone it without prompting for credentials.
+
 If your panel already has an official **Lavalink** egg, use it instead — only
 the `application.yml` in `deploy/pterodactyl/lavalink/` matters.
 
@@ -50,9 +83,10 @@ the `application.yml` in `deploy/pterodactyl/lavalink/` matters.
 
 Create a server from the Lavalink egg. Then:
 
-1. Edit `application.yml` (File Manager). Set:
-   - `server.port` → your allocated port (the egg injects `${SERVER_PORT}`)
-   - `lavalink.server.password` → your `LAVALINK_PASSWORD`
+1. The egg **generates `application.yml` during install**, with `server.port`
+   already set to the port Pterodactyl allocated and `lavalink.server.password`
+   set from your `LAVALINK_PASSWORD`. You do not need to edit anything.
+   (It only regenerates if `application.yml` is absent, so your edits stick.)
 2. Note the **host IP and port**. Other servers reach it at
    `<node-ip>:<allocated-port>`, **not** `127.0.0.1`.
 3. Start it and confirm the console reaches `Started Launcher`.
@@ -101,7 +135,7 @@ npm run build --workspace @melo/bot
 | `LAVALINK_PASSWORD` | must equal Lavalink's |
 | `PUBLIC_URL` | dashboard's public HTTPS URL |
 | `SESSION_SECRET` / `ENCRYPTION_KEY` / `BOT_BRIDGE_SECRET` | same as dashboard |
-| `BOT_HTTP_PORT` | `8787` (must be reachable by the dashboard) |
+| `BOT_HTTP_PORT` | leave `0` — binds the port Pterodactyl allocated (`SERVER_PORT`), the only one reachable from outside |
 | `DISCORD_DEV_GUILD_ID` | optional — instant command registration |
 
 Pterodactyl's variables are injected as real environment variables, and
@@ -138,7 +172,7 @@ Expected console, in order:
 ```
 {"msg":"starting MELO"}
 {"msg":"database ready"}
-{"module":"bridge","port":8787,"msg":"bridge server listening"}
+{"module":"bridge","port":<bot-allocation>,"msg":"bridge server listening"}
 {"msg":"logged into Discord"}
 {"msg":"MELO is ready"}
 ```
@@ -167,9 +201,9 @@ Then set the same `DATABASE_URL`, `SESSION_SECRET`, `ENCRYPTION_KEY` and
 | Variable | Value |
 | --- | --- |
 | `PUBLIC_URL` | this dashboard's public HTTPS URL |
-| `BOT_INTERNAL_URL` | `http://<bot-node-ip>:8787` — **not** `127.0.0.1` |
-| `SERVER_PORT` | the port Pterodactyl allocated to this server |
-| `NEXT_PUBLIC_WS_URL` | optional; `wss://<dashboard-host>` to force the socket URL |
+| `BOT_INTERNAL_URL` | `http://<bot-node-ip>:<bot-allocation>` — **not** `127.0.0.1`, **not** `:8787` |
+| `SERVER_PORT` | *not set by you* — Pterodactyl injects it; the server reads it automatically |
+| `NEXT_PUBLIC_WS_URL` | optional; **build-time only** — reinstall after changing it |
 
 Startup string: `NODE_ENV=production node apps/dashboard/server.js`
 
@@ -186,7 +220,7 @@ from its own file location, so it works from any working directory.
 curl -s http://<lavalink-ip>:<port>/version
 
 # Bot bridge up (unsigned route)
-curl -s http://<bot-ip>:8787/health
+curl -s http://<bot-ip>:<bot-allocation>/health
 
 # Dashboard + DB
 curl -s https://<dashboard-host>/api/health
@@ -203,9 +237,14 @@ audio plays, the fault is Lavalink (check its console), not the bot.
 
 ## 6. The networking trap
 
-Each Pterodactyl server is isolated. The bot's bridge listens on `0.0.0.0:8787`
-(`apps/bot/src/services/bridge-server.ts:96`) with **no CORS layer** — every route
-except `/health` is HMAC-signed, but it is still an exposed surface.
+Each Pterodactyl server is isolated, and Wings routes **only the port(s)
+allocated to that server**. A bridge on the default `8787` is unreachable from a
+dashboard container — which is why `BOT_HTTP_PORT` defaults to `0` and resolves
+to `SERVER_PORT` (`apps/bot/src/config/env.ts`). Point `BOT_INTERNAL_URL` at
+`http://<bot-node-ip>:<bot-allocation>`, never at `:8787`.
+
+The bridge listens on `0.0.0.0` with **no CORS layer** — every route except
+`/health` is HMAC-signed, but it is still an exposed surface.
 
 - Preferred: put bot, dashboard and Lavalink on the **same node/VLAN** and reach
   each other by private IP.
@@ -246,13 +285,96 @@ Everything above was exercised against a clean copy of the repo, not assumed:
   `/api/health` returns `{"ok":true,"database":{"connected":true}}`
 - `migrate.js` runs with **only** `DATABASE_URL` set
 
-Two bugs were found and fixed during this verification:
+The egg files are additionally checked by `deploy/pterodactyl/validate-eggs.mjs`
+(`npm run validate:eggs`), and the **install scripts were executed for real**
+against a clean directory — clone → `npm ci` → `build:packages` → build — with
+`apps/bot/dist/index.js` and `apps/dashboard/.next/BUILD_ID` produced. The
+Lavalink install script was run with every variable unset; it still emits a
+valid `application.yml` bound to the right port.
+
+Bugs found and fixed during verification:
 
 1. `db:migrate` required `DISCORD_TOKEN` because it called the full config
    validator. Now it reads `DATABASE_URL` directly.
 2. The dashboard looked for `.next` relative to `process.cwd()`, so
    `node apps/dashboard/server.js` from the repo root failed with
    *"Could not find a production build"*. It now resolves its own directory.
+3. Egg image tags (`nodejs_debian_22`, `nodejs_20`) did not exist → replaced
+   with published tags.
+4. `SERVER_PORT` was declared as an egg variable, which Pterodactyl rejects on
+   import → removed from every egg.
+5. The bot/dashboard install container had no Node.js, so `npm` did not exist
+   during install → install now runs in the `nodejs_22` yolk.
+6. The Lavalink plugin coordinate did not exist and `sources.youtube` was
+   `true` alongside the plugin → corrected both.
+7. Install scripts used `set -e` without defaults, so any unset variable aborted
+   the install → every reference is now `${VAR:-default}`.
+8. The bridge bound `8787`, a port Wings does not route → `BOT_HTTP_PORT=0`
+   now resolves to the server's allocated `SERVER_PORT`.
+9. `output: 'standalone'` duplicated the app and `node_modules` under
+   `.next/standalone` (66 MB of dead weight against Pterodactyl's disk quota,
+   since the custom server never reads it) → removed.
+
+---
+
+## Troubleshooting
+
+Symptom → cause → fix. These are the failures this egg set actually had.
+
+### The egg will not import at all
+
+*Import reports a validation error.* → A variable is using a **reserved name**
+(`SERVER_PORT` is the usual culprit). Remove it; Pterodactyl injects it. Run
+`npm run validate:eggs` to see which file and which name.
+
+### "Image not found" / server never starts, no console output
+
+→ The `docker_images` tags must be tags `pterodactyl/yolks` actually publishes.
+`nodejs_debian_22` and `nodejs_20` **do not exist**; the published Debian tags
+are `nodejs_22` and `nodejs_20_debian`. `npm run validate:eggs` checks every tag
+against the published list.
+
+### Install fails with `npm: not found`
+
+→ The install container has no Node.js. The bot and dashboard eggs use
+`ghcr.io/pterodactyl/yolks:nodejs_22` as the **install** container precisely
+because it ships node, npm, git and ffmpeg. The bare
+`ghcr.io/pterodactyl/installers:alpine` image only has git/curl/wget and cannot
+build a Node project.
+
+### Install fails with `<VAR>: unbound variable`
+
+→ An egg variable the script reads was never set, and the script runs under
+`set -u`. All such references use `${VAR:-default}` so they cannot abort.
+
+### Lavalink dies on startup: "Could not resolve placeholder" / plugin errors
+
+→ The plugin coordinate was wrong. Lavalink 4 resolves
+`dev.lavalink.youtube:youtube-plugin` — **not** `dev.arbjerg.lavalink:plugin-youtube`,
+which does not exist. Also make sure `lavalink.server.sources.youtube` is
+`false` while the plugin is installed.
+
+### Lavalink starts but the bot cannot connect
+
+→ The bot cannot reach it. Check, in order:
+
+1. `LAVALINK_HOST` / `LAVALINK_PORT` point at the node's **public** IP and the
+   allocated port — `127.0.0.1` is a different container.
+2. `LAVALINK_PASSWORD` on the bot equals `lavalink.server.password` in
+   `application.yml`.
+3. `LAVALINK_SECURE=true` only if the node is behind TLS.
+
+### Dashboard cannot reach the bot ("bridge unreachable" / network error)
+
+→ Wings only routes the port(s) allocated to a server. If the bot listened on
+`8787`, nothing outside its container can reach it. Set `BOT_HTTP_PORT=0` (the
+default) so the bridge binds the bot's allocated port, and set the dashboard's
+`BOT_INTERNAL_URL` to `http://<bot-node-ip>:<bot-allocation>`.
+
+### Dashboard loads but the build is stale after a config change
+
+→ `NEXT_PUBLIC_*` variables are inlined at **build** time. Change them, then
+reinstall (or rebuild) the dashboard server.
 
 ## What was not verified
 

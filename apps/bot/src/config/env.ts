@@ -37,7 +37,9 @@ const envSchema = z.object({
 
   BOT_BRIDGE_SECRET: z.string().min(8).default('dev-bridge-secret-change-me'),
   BOT_INTERNAL_URL: z.string().default('http://127.0.0.1:8787'),
-  BOT_HTTP_PORT: z.coerce.number().int().positive().default(8787),
+  // 0 means "use the port Pterodactyl allocated (SERVER_PORT)".
+  // Resolved in the transform below so a bare 0 never reaches the listener.
+  BOT_HTTP_PORT: z.coerce.number().int().min(0).max(65535).default(8787),
   MELO_SINGLE_PROCESS: boolish,
 
   DEFAULT_SEARCH_SOURCE: z.string().default('ytmsearch'),
@@ -116,6 +118,18 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid MELO environment configuration:\n${issues}\n\nCopy .env.example to .env and fill in the required values.`);
   }
   const env = parsed.data;
+
+  // A port of 0 means "bind whatever port the host allocated". Pterodactyl
+  // exposes exactly one routable port per server as SERVER_PORT; without this
+  // the bridge would listen on 8787, which nothing outside the container can
+  // reach. Falls back to 8787 for local development.
+  if (env.BOT_HTTP_PORT === 0) {
+    const allocated = Number(source.SERVER_PORT);
+    env.BOT_HTTP_PORT = Number.isInteger(allocated) && allocated > 0 && allocated < 65536
+      ? allocated
+      : 8787;
+  }
+
   return {
     env,
     isProduction: env.NODE_ENV === 'production',

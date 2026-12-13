@@ -9,7 +9,10 @@ import type { NextConfig } from 'next';
  */
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  output: 'standalone',
+  // NOTE: deliberately NOT `output: 'standalone'`. The dashboard is served by
+  // apps/dashboard/server.js from the full repo checkout, so a standalone copy
+  // would be dead weight (~66 MB) against the server's disk quota, and next
+  // warns on every boot that `next start` is unsupported with it.
   experimental: {
     optimizePackageImports: ['lucide-react']
   },
