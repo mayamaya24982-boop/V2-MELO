@@ -1,0 +1,108 @@
+# ═══════════════════════════════════════════════════════════════════
+# MELO — Lavalink 4.3 configuration
+#
+# Use this file when you run Lavalink YOURSELF (Docker, bare metal, or a
+# host where you control application.yml). If you are deploying with the
+# bundled Pterodactyl egg, the egg generates this file for you with the
+# right port and password — you do not need this one.
+#
+# IMPORTANT
+#   * port must be the port the bot connects to (LAVALINK_PORT in the bot).
+#   * password MUST equal LAVALINK_PASSWORD in the bot's variables.
+#   * The plugin coordinates below are the ones Lavalink 4 actually resolves.
+#     `dev.arbjerg.lavalink:plugin-youtube` does not exist and makes startup
+#     fail with "Could not resolve placeholder" / plugin load errors.
+# ═══════════════════════════════════════════════════════════════════
+
+server:
+  port: 2333
+  # Lavalink must be reachable by the bot. On Pterodactyl every server is its
+  # own container, so 127.0.0.1 will NOT reach another server's Lavalink.
+  address: 0.0.0.0
+
+lavalink:
+  plugins:
+    # YouTube source plugin. Fetched from the default Lavalink Maven repo.
+    # Version tracks lavalink-devs/youtube-source (1.18.2 is current).
+    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
+      snapshot: false
+    # Spotify / Apple Music / Deezer *metadata* resolution.
+    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
+      snapshot: false
+  server:
+    password: "changeme-to-match-the-bot"
+    sources:
+      # MUST stay false when the youtube-plugin is installed — the plugin
+      # replaces the built-in source, and leaving this on causes duplicate
+      # source registration and broken YouTube playback.
+      youtube: false
+      bandcamp: true
+      soundcloud: true
+      http: true
+      local: false
+    bufferDurationMs: 400
+    frameBufferDurationMs: 5000
+    opusEncodingQuality: 10
+    resamplingQuality: LOW
+    trackStuckThresholdMs: 10000
+    useSeekGhosting: true
+    youtubePlaylistLoadLimit: 6
+    playerUpdateInterval: 5
+    gc-warnings: true
+
+plugins:
+  youtube:
+    enabled: true
+    allowSearch: true
+    # Pterodactyl containers cannot run a browser, so only remote clients.
+    # If you see "Sign in to confirm you're not a bot", supply a poToken or
+    # switch the bot's DEFAULT_SEARCH_SOURCE to scsearch.
+    clients:
+      - MUSIC
+      - ANDROID_VR
+      - WEB
+      - WEBEMBEDDED
+
+  lavasrc:
+    providers:
+      # MELO only needs metadata resolution here, not streaming.
+      - "ytmsearch:\"%ISRC%\""
+      - "ytmsearch:\"%TRACK%\" %ARTIST%"
+      - "ytsearch:\"%TRACK%\" %ARTIST%"
+    sources:
+      # Spotify is opt-in: fill in clientId/clientSecret below and set
+      # spotify: true. Without credentials Lavalink refuses to start if the
+      # source is enabled but unconfigured, so keep this false by default.
+      spotify: false
+      applemusic: false
+      deezer: false
+      yandexmusic: false
+      vkmusic: false
+      tidal: false
+      qobuz: false
+      ytdlp: false
+      jiosaavn: false
+      flowerytts: false
+      youtube: false
+    spotify:
+      # clientId: "your-spotify-client-id"
+      # clientSecret: "your-spotify-client-secret"
+      countryCode: "US"
+      playlistLoadLimit: 6
+      albumLoadLimit: 6
+
+metrics:
+  prometheus:
+    enabled: false
+    endpoint: /metrics
+
+logging:
+  file:
+    path: ./logs/
+  level:
+    root: INFO
+    lavalink: INFO
+  logback:
+    rollingpolicy:
+      max-file-size: 1GB
+      max-history: 30

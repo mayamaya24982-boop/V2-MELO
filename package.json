@@ -21,13 +21,14 @@
     "start:bot": "npm run start --workspace @melo/bot",
     "start:dashboard": "npm run start --workspace @melo/dashboard",
     "typecheck": "tsc -b apps/bot packages/shared packages/db && tsc -p apps/dashboard --noEmit",
-    "test": "vitest run",
+    "test": "node deploy/pterodactyl/validate-eggs.mjs && vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "db:migrate": "npm run db:migrate --workspace @melo/bot",
     "db:status": "npm run db:status --workspace @melo/bot",
     "register:commands": "npm run register:commands --workspace @melo/bot",
-    "lint": "tsc -b apps/bot packages/shared packages/db --pretty false"
+    "lint": "tsc -b apps/bot packages/shared packages/db --pretty false",
+    "validate:eggs": "node deploy/pterodactyl/validate-eggs.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

@@ -1,0 +1,51 @@
+{
+  "_comment": "Lavalink 4.3 egg for Pterodactyl 1.x. Java 17 image, downloads Lavalink.jar on install. Set the allocated port in application.yml (P_SERVER_PORT) and use the same password as the bot.",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-13T00:00:00+00:00",
+  "name": "Lavalink 4",
+  "author": "melo@localhost",
+  "description": "Lavalink 4.3 audio node for MELO. Java 17 image. Downloads Lavalink.jar during install; plugins are declared in application.yml under lavalink.plugins.",
+  "features": null,
+  "docker_images": {
+    "Java 21": "ghcr.io/pterodactyl/yolks:java_21",
+    "Java 17": "ghcr.io/pterodactyl/yolks:java_17"
+  },
+  "file_denylist": [],
+  "startup": "java -Xms128M -Xmx{{SERVER_MEMORY}}M -jar Lavalink.jar",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\": \"Started Launcher\"}",
+    "logs": "{}",
+    "stop": "^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/bash\nset -euo pipefail\n\ncd /mnt/server\n\n# ---------------------------------------------------------------------------\n# 1. Resolve the Lavalink version.\n# ---------------------------------------------------------------------------\nif [ \"${LAVALINK_VERSION:-latest}\" = \"latest\" ]; then\n  LAVALINK_VERSION=\"$(curl -fsSL https://api.github.com/repos/lavalink-devs/Lavalink/releases/latest | grep -o '\"tag_name\": *\"[^\"]*\"' | cut -d'\"' -f4)\"\nfi\necho \"Installing Lavalink ${LAVALINK_VERSION}\"\n\n# ---------------------------------------------------------------------------\n# 2. Download the server jar.\n# ---------------------------------------------------------------------------\ncurl -fsSL -o Lavalink.jar \\\n  \"https://github.com/lavalink-devs/Lavalink/releases/download/${LAVALINK_VERSION}/Lavalink.jar\"\n\n# ---------------------------------------------------------------------------\n# 3. Generate application.yml.\n#    SERVER_PORT is injected into the install container by Wings, so the node\n#    always binds to the port that is actually allocated to the server.\n# ---------------------------------------------------------------------------\nif [ -f application.yml ]; then\n  echo \"Keeping the existing application.yml (delete it and reinstall to regenerate).\"\nelse\n  echo \"Writing application.yml for port ${SERVER_PORT:-2333}\"\n  cat > application.yml <<YAML\nserver:\n  port: ${SERVER_PORT:-2333}\n  address: 0.0.0.0\n\nlavalink:\n  plugins:\n    # YouTube source. Coordinate/version from lavalink-devs/youtube-source.\n    - dependency: \"dev.lavalink.youtube:youtube-plugin:1.18.2\"\n      snapshot: false\n    # Spotify / Apple Music / Deezer resolvers. Optional but enabled by default\n    # by the MELO bot; without credentials only ytsearch fallbacks are used.\n    - dependency: \"com.github.topi314.lavasrc:lavasrc-plugin:4.8.3\"\n      snapshot: false\n  server:\n    password: \"${LAVALINK_PASSWORD:-changeme-please}\"\n    sources:\n      # MUST stay false: the youtube-plugin replaces the built-in source.\n      youtube: false\n      bandcamp: true\n      soundcloud: true\n      http: true\n    bufferDurationMs: 400\n    frameBufferDurationMs: 5000\n    opusEncodingQuality: 10\n    resamplingQuality: LOW\n    trackStuckThresholdMs: 10000\n    useSeekGhosting: true\n    youtubePlaylistLoadLimit: 6\n    playerUpdateInterval: 5\n    gc-warnings: true\n\nplugins:\n  youtube:\n    enabled: true\n    allowSearch: true\n    allowDirectVideoIds: true\n    allowDirectPlaylistIds: true\n    clients:\n      - MUSIC\n      - ANDROID_VR\n      - WEB\n      - WEBEMBEDDED\n  lavasrc:\n    providers:\n      - \"ytsearch:\\\"%ISRC%\\\"\"\n      - \"ytsearch:%QUERY%\"\n    sources:\n      spotify: false\n      applemusic: false\n      deezer: false\n      yandexmusic: false\n      tidal: false\n      qobuz: false\n      vkmusic: false\n      ytdlp: false\n      jiosaavn: false\n      flowerytts: false\n      youtube: false\n\nlogging:\n  file:\n    path: ./logs/\n  level:\n    root: INFO\n    lavalink: INFO\n\nmetrics:\n  prometheus:\n    enabled: false\n    endpoint: /metrics\nYAML\nfi\n\necho \"-----------------------------------------\"\necho \"Install complete.\"\necho \"  Lavalink is bound to port ${SERVER_PORT:-2333}.\"\necho \"  Password must match the bot's LAVALINK_PASSWORD.\"\necho \"-----------------------------------------\"\n",
+      "container": "ghcr.io/pterodactyl/installers:alpine",
+      "entrypoint": "ash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Lavalink Version",
+      "description": "Release tag to download, or 'latest'.",
+      "env_variable": "LAVALINK_VERSION",
+      "default_value": "4.3.0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:32"
+    },
+    {
+      "name": "Lavalink Password",
+      "description": "Used by the install script when generating application.yml. Must match the bot's LAVALINK_PASSWORD.",
+      "env_variable": "LAVALINK_PASSWORD",
+      "default_value": "changeme-please",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|min:8"
+    }
+  ]
+}
