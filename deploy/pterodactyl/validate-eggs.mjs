@@ -128,8 +128,10 @@ for (const file of files) {
 
     if (!name) { fail(id, 'a variable is missing env_variable'); continue; }
     if (RESERVED_ENV_NAMES.includes(name.toUpperCase())) {
-      fail(id, `"${name}" is RESERVED — Pterodactyl rejects the whole egg on import ` +
-        `(EggVariable::RESERVED_ENV_NAMES)`);
+      fail(id, `"${name}" is RESERVED. Pterodactyl fails the import with a bare ` +
+        `HTTP 500 "SERVER ERROR" page, because the model throws ` +
+        `DataValidationException (EggVariable::RESERVED_ENV_NAMES) and that ` +
+        `exception's getStatusCode() is hardcoded to 500. Delete the variable.`);
     }
     if (!ENV_VARIABLE_RE.test(name)) {
       fail(id, `"${name}" fails the panel regex /^[\\w]{1,191}$/`);

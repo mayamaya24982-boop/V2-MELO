@@ -321,11 +321,28 @@ Bugs found and fixed during verification:
 
 Symptom → cause → fix. These are the failures this egg set actually had.
 
-### The egg will not import at all
+### Import shows a bare "500 SERVER ERROR" page
 
-*Import reports a validation error.* → A variable is using a **reserved name**
-(`SERVER_PORT` is the usual culprit). Remove it; Pterodactyl injects it. Run
-`npm run validate:eggs` to see which file and which name.
+This is the exact symptom of a **reserved variable name**. It is not a bug in
+your panel, and the stack trace is hidden on purpose.
+
+The chain is:
+
+1. `EggVariable::$validationRules` has `notIn:SERVER_MEMORY,SERVER_IP,SERVER_PORT,…`
+2. the model rejects the row and throws `DataValidationException`
+3. that exception's `getStatusCode()` is **hardcoded to `500`**
+
+So a reserved name never shows a friendly message — it shows the same blank
+error page as a crash. The usual culprit is `SERVER_PORT`, which people add
+believing the server needs to be told its port. It does not: Wings injects
+`SERVER_PORT` into every container itself.
+
+Fix: delete the offending variable and re-import. `npm run validate:eggs` names
+the file and the variable before you upload anything.
+
+> If your eggs already have no reserved names and you still see a 500, the panel
+> log is the only place with the answer:
+> `tail -50 /var/www/pterodactyl/storage/logs/laravel-*.log`
 
 ### "Image not found" / server never starts, no console output
 
